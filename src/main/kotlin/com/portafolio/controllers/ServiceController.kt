@@ -185,9 +185,10 @@ class ServiceController {
     fun reportService(@Valid @RequestBody request: ResumeWalletRequest): ServiceReportResponse {
         val start = request.startsAt.truncatedTo(ChronoUnit.DAYS)
         val end = request.endsAt.withHour(23).withMinute(59).withSecond(59)
+        val applicationUserId = request.applicationUserId ?: 0L
 
-        val data = repository.reportService(request.walletId, start, end, request.applicationUserId)
-        val products = repository.findProductsSold(request.walletId, start, end, request.applicationUserId)
+        val data = repository.reportService(request.walletId, start, end, applicationUserId)
+        val products = repository.findProductsSold(request.walletId, start, end, applicationUserId)
 
         return mapper.mapReport(data, products)
     }
@@ -195,28 +196,28 @@ class ServiceController {
     @PostMapping("payment/report")
     fun reportPayments(@Valid @RequestBody request: ResumeWalletRequest): PaymentReportResponse {
 
-        val data = repository.reportPayments(request.walletId, request.startsAt.truncatedTo(ChronoUnit.DAYS), request.endsAt.withHour(23).withMinute(59).withSecond(59), request.applicationUserId)
+        val data = repository.reportPayments(request.walletId, request.startsAt.truncatedTo(ChronoUnit.DAYS), request.endsAt.withHour(23).withMinute(59).withSecond(59), request.applicationUserId ?: 0L)
 
         return mapper.mapPaymentReport(data)
     }
 
     @PostMapping("expired/report")
     fun reportExpiredServices(@Valid @RequestBody request: ResumeWalletRequest): ExpiredServiceReportResponse {
-        val data = repository.reportExpiredServices(request.walletId, request.startsAt.truncatedTo(ChronoUnit.DAYS), request.endsAt.withHour(23).withMinute(59).withSecond(59), request.applicationUserId)
+        val data = repository.reportExpiredServices(request.walletId, request.startsAt.truncatedTo(ChronoUnit.DAYS), request.endsAt.withHour(23).withMinute(59).withSecond(59), request.applicationUserId ?: 0L)
 
         return mapper.mapExpiredServicesReport(data)
     }
 
     @PostMapping("withdrawal/report")
     fun reportWithdrawalServices(@Valid @RequestBody request: ResumeWalletRequest): ExpiredServiceReportResponse {
-        val data = repository.reportMarkedForWithdrawalServices(request.walletId, request.startsAt.truncatedTo(ChronoUnit.DAYS), request.endsAt.withHour(23).withMinute(59).withSecond(59), request.applicationUserId)
+        val data = repository.reportMarkedForWithdrawalServices(request.walletId, request.startsAt.truncatedTo(ChronoUnit.DAYS), request.endsAt.withHour(23).withMinute(59).withSecond(59), request.applicationUserId ?: 0L)
 
         return mapper.mapExpiredServicesReport(data)
     }
 
     @PostMapping("canceled/report")
     fun reportCanceledServices(@Valid @RequestBody request: ResumeWalletRequest): ExpiredServiceReportResponse {
-        val data = repository.reportCanceledServices(request.walletId, request.startsAt.truncatedTo(ChronoUnit.DAYS), request.endsAt.withHour(23).withMinute(59).withSecond(59), request.applicationUserId)
+        val data = repository.reportCanceledServices(request.walletId, request.startsAt.truncatedTo(ChronoUnit.DAYS), request.endsAt.withHour(23).withMinute(59).withSecond(59), request.applicationUserId ?: 0L)
 
         return mapper.mapExpiredServicesReport(data)
     }

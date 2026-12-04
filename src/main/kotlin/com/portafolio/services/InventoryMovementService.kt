@@ -10,6 +10,7 @@ import com.portafolio.entities.MovementType
 import com.portafolio.entities.Product
 import com.portafolio.repositories.InventoryMovementRepository
 import com.portafolio.repositories.ProductRepository
+import com.portafolio.repositories.WalletGroupRepository
 import com.portafolio.repositories.WalletRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -23,7 +24,8 @@ import java.util.UUID
 class InventoryMovementService(
     private val inventoryMovementRepository: InventoryMovementRepository,
     private val productRepository: ProductRepository,
-    private val walletRepository: WalletRepository
+    private val walletRepository: WalletRepository,
+    private val walletGroupRepository: WalletGroupRepository
 ) {
     
     @Transactional
@@ -36,6 +38,8 @@ class InventoryMovementService(
         // Obtener la cartera
         val wallet = walletRepository.findById(request.walletId)
             .orElseThrow { IllegalArgumentException("Cartera no encontrada") }
+
+        validateProductWallet(product, wallet.walletId, wallet.company.companyId)
         
         val previousQuantity = product.leftQuantity
         val newQuantity = when (request.movementType) {
@@ -103,9 +107,7 @@ class InventoryMovementService(
         request.items.forEach { item ->
             val product = productRepository.findById(item.productId)
                 .orElseThrow { IllegalArgumentException("Producto no encontrado: ${item.productId}") }
-            if (product.wallet.walletId != wallet.walletId) {
-                throw IllegalArgumentException("El producto ${product.name} no pertenece a la cartera seleccionada")
-            }
+            validateProductWallet(product, wallet.walletId, wallet.company.companyId)
             if (request.movementType == MovementType.SALIDA && product.leftQuantity < item.quantity) {
                 throw IllegalArgumentException("Stock insuficiente para ${product.name}")
             }
@@ -134,6 +136,17 @@ class InventoryMovementService(
         }
         if (movementDate.isAfter(LocalDate.now())) {
             throw IllegalArgumentException("La fecha de ingreso no puede ser futura")
+        }
+    }
+
+    private fun validateProductWallet(product: Product, walletId: Int, companyId: Int) {
+        val belongsToWallet = product.wallet.walletId == walletId
+        val belongsToSharedGroup = !belongsToWallet && walletGroupRepository.findAllWalletsGroup(walletId)
+                .orEmpty()
+                .any { it.walletId == product.wallet.walletId }
+
+        if (product.company.companyId != companyId || (!belongsToWallet && !belongsToSharedGroup)) {
+            throw IllegalArgumentException("El producto ${product.name} no pertenece a la cartera seleccionada ni a su inventario compartido")
         }
     }
 

@@ -5,6 +5,7 @@ import com.portafolio.repositories.ApplicationUserRepository
 import com.portafolio.services.BulkUploadService
 import com.portafolio.services.BulkUploadValidationService
 import com.portafolio.services.ApplicationUserService
+import com.portafolio.services.ExcelStreamingReader
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -23,6 +24,7 @@ import org.slf4j.LoggerFactory
 class BulkUploadController {
 
     private val log = LoggerFactory.getLogger(this::class.java)
+    private val excelReader = ExcelStreamingReader()
 
     @Autowired
     lateinit var validationService: BulkUploadValidationService
@@ -124,102 +126,63 @@ class BulkUploadController {
     }
 
     private fun parseExcelFile(inputStream: InputStream): List<BulkUploadRecord> {
-        val workbook = try {
-            WorkbookFactory.create(inputStream)
+        val rows = try {
+            excelReader.readFirstSheet(inputStream, 21)
         } catch (e: Exception) {
             throw IllegalArgumentException("Error al leer el archivo Excel: ${e.message}")
         }
-
-        val sheet = workbook.getSheetAt(0)
         val records = mutableListOf<BulkUploadRecord>()
 
-        log.info("Excel info: Total sheets: ${workbook.numberOfSheets}, Sheet name: ${sheet.sheetName}")
-        log.info("Sheet info: First row: ${sheet.firstRowNum}, Last row: ${sheet.lastRowNum}")
-
-        // Verificar si hay al menos 2 filas (header + data)
-        if (sheet.lastRowNum < 1) {
+        if (rows.none { it.rowNumber > 0 }) {
             throw IllegalArgumentException("El archivo Excel debe tener al menos una fila de datos además del header")
         }
 
-        // Verificar el header row
-        val headerRow = sheet.getRow(0)
+        val headerRow = rows.firstOrNull { it.rowNumber == 0 }
         if (headerRow == null) {
             throw IllegalArgumentException("No se encontró fila de encabezados en el archivo Excel")
         }
 
-        log.info("Header row info: First cell: ${headerRow.firstCellNum}, Last cell: ${headerRow.lastCellNum}, Physical cells: ${headerRow.physicalNumberOfCells}")
-
-        // Verificar que tenga al menos 21 columnas
-        if (headerRow.lastCellNum < 21) {
-            throw IllegalArgumentException("El archivo Excel debe tener al menos 21 columnas. Encontradas: ${headerRow.lastCellNum}")
+        if (headerRow.highestColumn < 20) {
+            throw IllegalArgumentException("El archivo Excel debe tener al menos 21 columnas. Encontradas: ${headerRow.highestColumn + 1}")
         }
 
-        // Saltar la primera fila (headers)
-        for (i in 1..sheet.lastRowNum) {
-            val row = sheet.getRow(i) ?: continue
-
-            log.info("Processing row $i: First cell: ${row.firstCellNum}, Last cell: ${row.lastCellNum}, Physical cells: ${row.physicalNumberOfCells}")
-
+        rows.filter { it.rowNumber > 0 }.forEach { row ->
             try {
-                // Column order provided by user (index -> field):
-                // 0: codigo (ignored)
-                // 1: name
-                // 2: last_name
-                // 3: cellphone
-                // 4: email
-                // 5: address
-                // 6: identification_number
-                // 7: gender
-                // 8: observation
-                // 9: product_name
-                // 10: product_quantity
-                // 11: valor_servicio
-                // 12: descuento
-                // 13: valor_total
-                // 14: cuota_inicial
-                // 15: abono
-                // 16: deuda
-                // 17: nro_cuotas
-                // 18: dias_cuota
-                // 19: valor_cuota
-                // 20: next_payment_date
                 val record = BulkUploadRecord(
-                    name = getCellValueAsString(row.getCell(1)),
-                    last_name = getCellValueAsString(row.getCell(2)),
-                    cellphone = getCellValueAsString(row.getCell(3)),
-                    email = getCellValueAsString(row.getCell(4)),
-                    address = getCellValueAsString(row.getCell(5)),
-                    identification_number = getCellValueAsString(row.getCell(6)),
-                    gender = getCellValueAsString(row.getCell(7)),
-                    observation = getCellValueAsString(row.getCell(8)),
-                    product_name = getCellValueAsString(row.getCell(9)),
-                    product_quantity = getCellValueAsString(row.getCell(10)),
-                    valor_servicio = getCellValueAsDouble(row.getCell(11)),
-                    descuento = getCellValueAsDouble(row.getCell(12)),
-                    valor_total = getCellValueAsDouble(row.getCell(13)),
-                    cuota_inicial = getCellValueAsDouble(row.getCell(14)),
-                    abono = getCellValueAsDouble(row.getCell(15)),
-                    deuda = getCellValueAsDouble(row.getCell(16)),
-                    nro_cuotas = getCellValueAsInt(row.getCell(17)),
-                    dias_cuota = getCellValueAsInt(row.getCell(18)),
-                    valor_cuota = getCellValueAsDouble(row.getCell(19)),
-                    next_payment_date = getCellValueAsString(row.getCell(20))
-                    // application_user_id omitted (not present in file)
+                    name = row[1],
+                    last_name = row[2],
+                    cellphone = row[3],
+                    email = row[4],
+                    address = row[5],
+                    identification_number = row[6],
+                    gender = row[7],
+                    observation = row[8],
+                    product_name = row[9],
+                    product_quantity = row[10],
+                    valor_servicio = parseNumber(row[11]),
+                    descuento = parseNumber(row[12]),
+                    valor_total = parseNumber(row[13]),
+                    cuota_inicial = parseNumber(row[14]),
+                    abono = parseNumber(row[15]),
+                    deuda = parseNumber(row[16]),
+                    nro_cuotas = parseNumber(row[17]).toInt(),
+                    dias_cuota = parseNumber(row[18]).toInt(),
+                    valor_cuota = parseNumber(row[19]),
+                    next_payment_date = row[20]
                 )
                 records.add(record)
-                log.info("Successfully parsed row $i")
             } catch (e: Exception) {
-                log.error("Error parsing row $i: ${e.message}")
-                log.error("Exception type: ${e.javaClass.simpleName}")
-                log.error("Stack trace:", e)
-                // Saltar filas con errores de parsing
-                continue
+                log.error("Error parsing row ${row.rowNumber + 1}: ${e.message}", e)
             }
         }
-
-        workbook.close()
         return records
     }
+
+    private fun parseNumber(value: String): Double = value
+        .replace("$", "")
+        .replace(",", "")
+        .trim()
+        .toDoubleOrNull() ?: 0.0
 
     private fun getCellValueAsString(cell: Cell?): String {
         if (cell == null) return ""

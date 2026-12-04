@@ -13,8 +13,10 @@ import com.portafolio.entities.InventoryMovement
 import com.portafolio.entities.MovementType
 import com.portafolio.entities.Product
 import com.portafolio.entities.Wallet
+import com.portafolio.entities.WalletGroup
 import com.portafolio.repositories.InventoryMovementRepository
 import com.portafolio.repositories.ProductRepository
+import com.portafolio.repositories.WalletGroupRepository
 import com.portafolio.repositories.WalletRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
@@ -28,6 +30,7 @@ class InventoryMovementServiceTest {
     private val movementRepository: InventoryMovementRepository = mock()
     private val productRepository: ProductRepository = mock()
     private val walletRepository: WalletRepository = mock()
+    private val walletGroupRepository: WalletGroupRepository = mock()
     private lateinit var service: InventoryMovementService
     private val company = Company(1, "Empresa", "123", true)
     private val wallet = Wallet(7, company, "Principal", true)
@@ -40,8 +43,9 @@ class InventoryMovementServiceTest {
     fun setUp() {
         firstProduct.leftQuantity = 3
         secondProduct.leftQuantity = 8
-        service = InventoryMovementService(movementRepository, productRepository, walletRepository)
+        service = InventoryMovementService(movementRepository, productRepository, walletRepository, walletGroupRepository)
         whenever(walletRepository.findById(wallet.walletId)).thenReturn(Optional.of(wallet))
+        whenever(walletGroupRepository.findAllWalletsGroup(wallet.walletId)).thenReturn(emptyList())
         whenever(productRepository.findById(firstProduct.productId)).thenReturn(Optional.of(firstProduct))
         whenever(productRepository.findById(secondProduct.productId)).thenReturn(Optional.of(secondProduct))
         whenever(movementRepository.save(any<InventoryMovement>())).thenAnswer { invocation ->
@@ -74,10 +78,29 @@ class InventoryMovementServiceTest {
                 request(listOf(InventoryMovementBatchItem(externalProduct.productId, 1))), 5, "admin")
             fail("Expected IllegalArgumentException")
         } catch (error: IllegalArgumentException) {
-            assertEquals("El producto Externo no pertenece a la cartera seleccionada", error.message)
+            assertEquals("El producto Externo no pertenece a la cartera seleccionada ni a su inventario compartido", error.message)
         }
 
         verify(movementRepository, never()).save(any<InventoryMovement>())
+    }
+
+    @Test
+    fun `accepts products from a wallet in the same inventory group`() {
+        val sharedWallet = Wallet(9, company, "Deposito", true)
+        val sharedProduct = Product(20, company, "Alacena XL", null, BigDecimal.TEN,
+            wallet = sharedWallet, leftQuantity = 1)
+        whenever(productRepository.findById(sharedProduct.productId)).thenReturn(Optional.of(sharedProduct))
+        whenever(walletGroupRepository.findAllWalletsGroup(wallet.walletId)).thenReturn(listOf(
+            WalletGroup("Inventario compartido", wallet.walletId, 3),
+            WalletGroup("Inventario compartido", sharedWallet.walletId, 3)
+        ))
+
+        val result = service.registerMovements(
+            request(listOf(InventoryMovementBatchItem(sharedProduct.productId, 2))), 5, "admin")
+
+        assertEquals(1, result.size)
+        assertEquals(3, sharedProduct.leftQuantity)
+        assertEquals(wallet.walletId, result.first().walletId)
     }
 
     @Test

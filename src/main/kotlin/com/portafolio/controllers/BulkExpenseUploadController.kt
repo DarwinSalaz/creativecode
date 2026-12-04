@@ -5,6 +5,7 @@ import com.portafolio.repositories.ApplicationUserRepository
 import com.portafolio.services.BulkExpenseUploadService
 import com.portafolio.services.BulkExpenseUploadValidationService
 import com.portafolio.services.ApplicationUserService
+import com.portafolio.services.ExcelStreamingReader
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -23,6 +24,7 @@ import org.slf4j.LoggerFactory
 class BulkExpenseUploadController {
 
     private val log = LoggerFactory.getLogger(this::class.java)
+    private val excelReader = ExcelStreamingReader()
 
     @Autowired
     lateinit var validationService: BulkExpenseUploadValidationService
@@ -113,80 +115,47 @@ class BulkExpenseUploadController {
     }
 
     private fun parseExcelFile(inputStream: InputStream): List<ExpenseUploadRecord> {
-        val workbook = try {
-            WorkbookFactory.create(inputStream)
+        val rows = try {
+            excelReader.readFirstSheet(inputStream, 4)
         } catch (e: Exception) {
             throw IllegalArgumentException("Error al leer el archivo Excel: ${e.message}")
         }
-
-        val sheet = workbook.getSheetAt(0)
         val records = mutableListOf<ExpenseUploadRecord>()
 
-        log.info("Excel info: Total sheets: ${workbook.numberOfSheets}, Sheet name: ${sheet.sheetName}")
-        log.info("Sheet info: First row: ${sheet.firstRowNum}, Last row: ${sheet.lastRowNum}")
-
-        // Verificar si hay al menos 2 filas (header + data)
-        if (sheet.lastRowNum < 1) {
+        if (rows.none { it.rowNumber > 0 }) {
             throw IllegalArgumentException("El archivo Excel debe tener al menos una fila de datos además del header")
         }
 
-        // Verificar el header row
-        val headerRow = sheet.getRow(0)
+        val headerRow = rows.firstOrNull { it.rowNumber == 0 }
         if (headerRow == null) {
             throw IllegalArgumentException("No se encontró fila de encabezados en el archivo Excel")
         }
 
-        log.info("Header row info: First cell: ${headerRow.firstCellNum}, Last cell: ${headerRow.lastCellNum}, Physical cells: ${headerRow.physicalNumberOfCells}")
-
-        // Verificar que tenga al menos 4 columnas
-        if (headerRow.lastCellNum < 4) {
-            throw IllegalArgumentException("El archivo Excel debe tener al menos 4 columnas. Encontradas: ${headerRow.lastCellNum}")
+        if (headerRow.highestColumn < 3) {
+            throw IllegalArgumentException("El archivo Excel debe tener al menos 4 columnas. Encontradas: ${headerRow.highestColumn + 1}")
         }
 
-        // Saltar la primera fila (headers)
-        for (i in 1..sheet.lastRowNum) {
-            val row = sheet.getRow(i) ?: continue
-
-            log.info("Processing row $i: First cell: ${row.firstCellNum}, Last cell: ${row.lastCellNum}, Physical cells: ${row.physicalNumberOfCells}")
-
-            // Verificar si la fila tiene datos reales (al menos alguna celda con contenido)
-            val hasData = (0..3).any { colIndex ->
-                val cell = row.getCell(colIndex)
-                val value = getCellValueAsString(cell)
-                value.isNotBlank()
-            }
-
-            if (!hasData) {
-                log.info("Skipping empty row $i")
-                continue
-            }
-
+        rows.filter { it.rowNumber > 0 }.forEach { row ->
             try {
-                // Column order:
-                // 0: expense_type
-                // 1: value
-                // 2: expense_date
-                // 3: justification
                 val record = ExpenseUploadRecord(
-                    expenseType = getCellValueAsString(row.getCell(0)),
-                    value = getCellValueAsDouble(row.getCell(1)),
-                    expenseDate = getCellValueAsString(row.getCell(2)),
-                    justification = getCellValueAsString(row.getCell(3))
+                    expenseType = row[0],
+                    value = parseNumber(row[1]),
+                    expenseDate = row[2],
+                    justification = row[3]
                 )
                 records.add(record)
-                log.info("Successfully parsed row $i")
             } catch (e: Exception) {
-                log.error("Error parsing row $i: ${e.message}")
-                log.error("Exception type: ${e.javaClass.simpleName}")
-                log.error("Stack trace:", e)
-                // Saltar filas con errores de parsing
-                continue
+                log.error("Error parsing row ${row.rowNumber + 1}: ${e.message}", e)
             }
         }
-
-        workbook.close()
         return records
     }
+
+    private fun parseNumber(value: String): Double = value
+        .replace("$", "")
+        .replace(",", "")
+        .trim()
+        .toDoubleOrNull() ?: 0.0
 
     private fun getCellValueAsString(cell: Cell?): String {
         if (cell == null) return ""

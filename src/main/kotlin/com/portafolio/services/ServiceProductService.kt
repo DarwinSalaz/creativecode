@@ -19,7 +19,7 @@ class ServiceProductService {
 
     fun getInventoryReport(walletId: Int, startAt: LocalDateTime, endsAt: LocalDateTime, applicationUserId: Long? = null) : List<InventoryDetail> {
         val products = productRepository.findAllProductByWallets(listOf(walletId), Pageable.unpaged())
-        val serviceProducts = repository.findServiceProducts(walletId, startAt, endsAt, applicationUserId)
+        val serviceProducts = repository.findServiceProducts(walletId, startAt, endsAt, applicationUserId ?: 0L)
 
         val result = arrayListOf<InventoryDetail>()
 
