@@ -7,6 +7,7 @@ import com.portafolio.services.ApplicationUserService
 import com.portafolio.services.CollectionRouteService
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.web.bind.annotation.*
 import java.time.LocalDate
 
@@ -28,7 +29,8 @@ class CollectionRouteController(
     }
 
     @GetMapping("/collection-routes/suggestions")
-    fun suggestions(@RequestParam("wallet_id") walletId: Int, @RequestParam("route_date") routeDate: LocalDate,
+    fun suggestions(@RequestParam("wallet_id") walletId: Int,
+                    @RequestParam("route_date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) routeDate: LocalDate,
                     @RequestHeader("Authorization") authorization: String) = respond(authorization) { user ->
         collectionRouteService.suggestions(user, walletId, routeDate)
     }

@@ -5,6 +5,7 @@ import com.portafolio.mappers.ServiceMapper
 import com.portafolio.models.*
 import com.portafolio.repositories.ApplicationUserRepository
 import com.portafolio.repositories.ServiceRepository
+import com.portafolio.repositories.RelUserWalletRepository
 import com.portafolio.services.ApplicationUserService
 import com.portafolio.services.ServicesService
 import com.portafolio.services.ServiceWalletTransferService
@@ -42,6 +43,9 @@ class ServiceController {
 
     @Autowired
     lateinit var repository: ServiceRepository
+
+    @Autowired
+    lateinit var relUserWalletRepository: RelUserWalletRepository
 
     @Autowired
     lateinit var utilities: Utilities
@@ -235,8 +239,18 @@ class ServiceController {
     ): ResponseEntity<Map<String, String>> {
         val user = getAuthenticatedUser(authorization)
             ?: return ResponseEntity(mapOf("status" to "unauthorized"), HttpStatus.UNAUTHORIZED)
-        if (user.userProfileId !in listOf(1, 3)) {
+        if (user.userProfileId !in listOf(1, 3, 4)) {
             return ResponseEntity(mapOf("status" to "forbidden"), HttpStatus.FORBIDDEN)
+        }
+        if (user.userProfileId == 4) {
+            val account = repository.findById(request.serviceId).orElse(null)
+                ?: return ResponseEntity(mapOf("status" to "not_found"), HttpStatus.NOT_FOUND)
+            val assignedWalletIds = relUserWalletRepository.findAllWalletsByUser(user.applicationUserId)
+                ?.map { it.walletId }
+                ?: emptyList()
+            if (!assignedWalletIds.contains(account.walletId)) {
+                return ResponseEntity(mapOf("status" to "forbidden"), HttpStatus.FORBIDDEN)
+            }
         }
         service.markForWithdrawal(request.serviceId, request.customerId)
         return ResponseEntity.ok(mapOf("status" to "ok"))
