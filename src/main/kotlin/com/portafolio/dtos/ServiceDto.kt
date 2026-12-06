@@ -2,6 +2,7 @@ package com.portafolio.dtos
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize
 import java.math.BigDecimal
 import java.time.LocalDateTime
 import javax.persistence.Column
@@ -85,6 +86,7 @@ data class ServiceDto (
     val observations: String?,
 
     @JsonProperty("next_payment_date")
+    @JsonDeserialize(using = FlexibleLocalDateTimeDeserializer::class)
     val nextPaymentDate: LocalDateTime? = null,
 
     @field:NotNull(message = "pending_fees is notNull")
