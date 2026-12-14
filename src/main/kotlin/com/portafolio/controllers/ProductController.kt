@@ -38,7 +38,7 @@ class ProductController {
         var includeWalletName = false
         val products = if (walletRequest == null || walletRequest.walletIds.isNullOrEmpty()) {
             //repository.findAll(pageable).content
-            repository.findAll()
+            repository.findAllActive()
         } else {
             var walletIds = walletRequest.walletIds
             includeWalletName = walletIds.size > 1

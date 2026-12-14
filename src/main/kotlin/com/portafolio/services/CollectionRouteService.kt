@@ -102,6 +102,20 @@ class CollectionRouteService(
         return findOne(user, routeId)
     }
 
+    fun markServiceAsPaid(applicationUserId: Long, serviceId: Long) {
+        jdbcTemplate.update(
+            """UPDATE collection_route_stops st
+               SET status = 'paid', visited_at = now()
+               FROM collection_routes r
+               WHERE st.route_id = r.route_id
+                 AND r.application_user_id = ?
+                 AND r.status IN ('draft', 'active')
+                 AND st.service_id = ?
+                 AND st.status <> 'paid'""",
+            applicationUserId, serviceId
+        )
+    }
+
     private fun validateAccess(user: ApplicationUser, walletId: Int) {
         if (user.userProfileId !in listOf(1, 3)) throw IllegalArgumentException("El perfil no puede gestionar rutas de cobro")
         val walletIds = relUserWalletRepository.findAllWalletsByUser(user.applicationUserId)?.map { it.walletId } ?: emptyList()

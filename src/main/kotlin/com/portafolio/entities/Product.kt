@@ -51,6 +51,9 @@ data class Product (
     var value8Installments: BigDecimal? = null,
 
     @Column(name = "value_10_installments")
-    var value10Installments: BigDecimal? = null
+    var value10Installments: BigDecimal? = null,
+
+    @Column(name = "active")
+    var active: Boolean = true
 
 )

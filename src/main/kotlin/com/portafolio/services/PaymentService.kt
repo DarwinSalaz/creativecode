@@ -34,6 +34,9 @@ class PaymentService {
     @Autowired
     private lateinit var serviceDownPaymentPaymentRepository: ServiceDownPaymentPaymentRepository
 
+    @Autowired
+    private lateinit var collectionRouteService: CollectionRouteService
+
     @Transactional
     fun savePayment(serviceId: Long, value: BigDecimal, applicationUser: ApplicationUser): Payment {
         val payment = Payment(
@@ -95,6 +98,11 @@ class PaymentService {
         )
 
         cashMovementRepository.save(cashMovement)
+
+        collectionRouteService.markServiceAsPaid(
+            payment.applicationUser.applicationUserId,
+            payment.serviceId
+        )
 
         return PaymentReceiptResponse(
             paymentId = paymentSaved.paymentId,
