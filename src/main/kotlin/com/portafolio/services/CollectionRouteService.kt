@@ -82,11 +82,34 @@ class CollectionRouteService(
         if (currentIds.toSet() != stopIds.toSet() || currentIds.size != stopIds.size) {
             throw IllegalArgumentException("La lista de paradas no coincide con la ruta")
         }
-        jdbcTemplate.update("UPDATE collection_route_stops SET position = position + 100000 WHERE route_id = ?", routeId)
-        stopIds.forEachIndexed { index, stopId ->
-            jdbcTemplate.update("UPDATE collection_route_stops SET position = ? WHERE route_id = ? AND route_stop_id = ?", index + 1, routeId, stopId)
-        }
+        updateStopPositions(routeId, stopIds)
         return findOne(user, routeId)
+    }
+
+    internal fun updateStopPositions(routeId: Long, stopIds: List<Long>) {
+        if (stopIds.isEmpty()) return
+
+        // Free the current positions first in case the database enforces uniqueness per route.
+        jdbcTemplate.update("UPDATE collection_route_stops SET position = position + 100000 WHERE route_id = ?", routeId)
+
+        val values = stopIds.joinToString(", ") { "(?, ?)" }
+        val arguments = mutableListOf<Any>()
+        stopIds.forEachIndexed { index, stopId ->
+            arguments.add(stopId)
+            arguments.add(index + 1)
+        }
+        arguments.add(routeId)
+
+        val updated = jdbcTemplate.update(
+            """UPDATE collection_route_stops st
+               SET position = ordered.position
+               FROM (VALUES $values) AS ordered(route_stop_id, position)
+               WHERE st.route_stop_id = ordered.route_stop_id AND st.route_id = ?""",
+            *arguments.toTypedArray()
+        )
+        if (updated != stopIds.size) {
+            throw IllegalStateException("No fue posible actualizar todas las posiciones de la ruta")
+        }
     }
 
     fun updateStop(user: ApplicationUser, routeId: Long, stopId: Long, request: CollectionRouteStopStatusRequest): CollectionRouteResponse {

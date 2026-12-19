@@ -175,6 +175,22 @@ class ServicesService(
         return if( services.isNullOrEmpty() ) listOf() else services
     }
 
+    fun findAllServicesByCustomerIdentity(customerId: Long, walletIds: List<Int>): List<Service> {
+        if (walletIds.isEmpty()) return emptyList()
+
+        val customer = customerRepository.findById(customerId).orElse(null) ?: return emptyList()
+        val identificationNumber = customer.identificationNumber?.trim()
+        val customerIds = if (identificationNumber.isNullOrEmpty()) {
+            listOf(customer.customerId)
+        } else {
+            customerRepository.findAllByNormalizedIdentificationNumber(identificationNumber)
+                .map { it.customerId }
+                .distinct()
+        }
+
+        return repository.findAllServicesByCustomersAndWallets(customerIds, walletIds).orEmpty()
+    }
+
     fun findServiceSchedule(walletIds: List<Int>) : List<ServiceSchedule>? {
         return if (walletIds.isNotEmpty())
             repository.findServicesSchedule(walletIds)

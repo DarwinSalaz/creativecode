@@ -281,9 +281,13 @@ class CashControlService(
         val partialLiquidations = movements.filter { it.cashMovementType == "partial_liquidation" }.map { it.value }.fold (BigDecimal.ZERO) { a, b -> a.add(b) }
         val finalLiquidations = movements.filter { it.cashMovementType == "final_liquidation" }.map { it.value }.fold (BigDecimal.ZERO) { a, b -> a.add(b) }
         val totalLiquidated = partialLiquidations.add(finalLiquidations)
-        val paymentMovements = movements.filter { it.cashMovementType == "fee_payment" || it.cashMovementType == "cancel_payment" }
-        val cashPayments = paymentMethodTotal(paymentMovements, "CASH")
-        val transferPayments = paymentMethodTotal(paymentMovements, "TRANSFER")
+        val paymentMovements = movements.filter {
+            it.cashMovementType == "fee_payment" ||
+                it.cashMovementType == "cancel_payment" ||
+                (it.cashMovementType == "new_service" && it.paymentId != null)
+        }
+        val cashPayments = PaymentMethodTotalCalculator.total(paymentMovements, "CASH")
+        val transferPayments = PaymentMethodTotalCalculator.total(paymentMovements, "TRANSFER")
 
         return CashControlResponse (
             fullName = if (applicationUser.lastName == null) applicationUser.name else applicationUser.name + " " + applicationUser.lastName,
@@ -315,14 +319,6 @@ class CashControlService(
             movements = movementsDto
         )
     }
-
-    private fun paymentMethodTotal(movements: List<CashMovement>, method: String): BigDecimal =
-        movements
-            .filter { (it.paymentMethod ?: "CASH") == method }
-            .fold(BigDecimal.ZERO) { total, movement ->
-                val amount = movement.value.add(movement.commission).add(movement.downPayments ?: BigDecimal.ZERO)
-                if (movement.cashMovementType == "cancel_payment") total.subtract(amount) else total.add(amount)
-            }
 
     fun findCashControlById(cashControlId: Long): CashControl? {
         return repository.findById(cashControlId).orElse(null)

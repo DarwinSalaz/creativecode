@@ -7,6 +7,7 @@ import com.portafolio.entities.CashControl
 import com.portafolio.entities.CashMovement
 import com.portafolio.services.Utilities
 import com.portafolio.repositories.CashMovementRepository
+import com.portafolio.services.PaymentMethodTotalCalculator
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
@@ -33,8 +34,8 @@ class CashControlMapper {
         val finalLiquidations = cashControl.finalLiquidationsTotal ?: BigDecimal.ZERO
         val totalLiquidated = partialLiquidations.add(finalLiquidations)
         val paymentMovements = cashMovementRepository.findPaymentMovementsByCashControlId(cashControl.cashControlId)
-        val cashPayments = paymentMethodTotal(paymentMovements, "CASH")
-        val transferPayments = paymentMethodTotal(paymentMovements, "TRANSFER")
+        val cashPayments = PaymentMethodTotalCalculator.total(paymentMovements, "CASH")
+        val transferPayments = PaymentMethodTotalCalculator.total(paymentMovements, "TRANSFER")
 
         return CashControlResponse(
             fullName = if (applicationUser.lastName == null) applicationUser.name else applicationUser.name + " " + applicationUser.lastName,
@@ -84,14 +85,5 @@ class CashControlMapper {
                 paymentMethod = it.paymentMethod
             )
         }
-
-    private fun paymentMethodTotal(movements: List<CashMovement>, method: String): BigDecimal =
-        movements
-            .filter { (it.paymentMethod ?: "CASH") == method }
-            .fold(BigDecimal.ZERO) { total, movement ->
-                val amount = movement.value.add(movement.commission).add(movement.downPayments ?: BigDecimal.ZERO)
-                if (movement.cashMovementType == "cancel_payment") total.subtract(amount) else total.add(amount)
-            }
-
 
 }

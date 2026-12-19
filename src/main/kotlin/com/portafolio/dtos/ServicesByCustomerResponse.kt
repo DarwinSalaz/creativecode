@@ -51,6 +51,9 @@ data class ServicesByCustomerResponse (
     @JsonProperty("wallet_id")
     val walletId: Int,
 
+    @JsonProperty("wallet_name")
+    var walletName: String? = null,
+
     @JsonProperty("customer_id")
     val customerId: Long,
 

@@ -4,8 +4,10 @@ import com.portafolio.dtos.*
 import com.portafolio.mappers.ServiceMapper
 import com.portafolio.models.*
 import com.portafolio.repositories.ApplicationUserRepository
+import com.portafolio.repositories.CustomerRepository
 import com.portafolio.repositories.ServiceRepository
 import com.portafolio.repositories.RelUserWalletRepository
+import com.portafolio.repositories.WalletRepository
 import com.portafolio.services.ApplicationUserService
 import com.portafolio.services.ServicesService
 import com.portafolio.services.ServiceWalletTransferService
@@ -46,6 +48,12 @@ class ServiceController {
 
     @Autowired
     lateinit var relUserWalletRepository: RelUserWalletRepository
+
+    @Autowired
+    lateinit var customerRepository: CustomerRepository
+
+    @Autowired
+    lateinit var walletRepository: WalletRepository
 
     @Autowired
     lateinit var utilities: Utilities
@@ -116,6 +124,35 @@ class ServiceController {
         val services = service.findAllServicesByUser(customerId)
 
         return services.map { mapper.mapServicesByUser(it) }.toMutableList()
+    }
+
+    @GetMapping("/service/accounts_by_customer_identity")
+    fun findAccountsByCustomerIdentity(
+        @RequestHeader("customerid") customerId: Long,
+        @RequestHeader("Authorization") authorization: String
+    ): ResponseEntity<Any> {
+        val token = if (authorization.contains("Bearer")) authorization.split(" ")[1] else authorization
+        val username = applicationUserService.verifyToken(token)
+        val user = applicationUserRepository.findByUsername(username)
+            ?: return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("UNAUTHORIZED")
+        val selectedCustomer = customerRepository.findById(customerId).orElse(null)
+            ?: return ResponseEntity.notFound().build()
+        val assignedWalletIds = relUserWalletRepository.findAllWalletsByUser(user.applicationUserId)
+            ?.map { it.walletId }
+            ?.distinct()
+            ?: emptyList()
+
+        if (!assignedWalletIds.contains(selectedCustomer.walletId)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("La cartera del cliente no está asignada al usuario.")
+        }
+
+        val accounts = service.findAllServicesByCustomerIdentity(customerId, assignedWalletIds).map { account ->
+            mapper.mapServicesByUser(account).also { response ->
+                response.walletName = walletRepository.findById(account.walletId).orElse(null)?.name
+            }
+        }
+
+        return ResponseEntity.ok(accounts)
     }
 
     @PostMapping("/service/services_schedule")

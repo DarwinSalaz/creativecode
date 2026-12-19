@@ -15,6 +15,9 @@ interface ServiceRepository: JpaRepository<Service, Long> {
     @Query("SELECT s FROM Service s WHERE s.customerId = ?1 and s.state in ('created', 'paying', 'fully_paid') and s.deletedAt IS NULL")
     fun findAllServicesByUser(customerId : Long) : List<Service>?
 
+    @Query("SELECT s FROM Service s WHERE s.customerId in ?1 AND s.walletId in ?2 and s.state in ('created', 'paying', 'fully_paid') and s.deletedAt IS NULL")
+    fun findAllServicesByCustomersAndWallets(customerIds: List<Long>, walletIds: List<Int>): List<Service>?
+
     @Query("SELECT COUNT(s) FROM Service s WHERE s.customerId = ?1 AND s.serviceId <> ?2")
     fun countOtherServicesByCustomer(customerId: Long, serviceId: Long): Long
 
