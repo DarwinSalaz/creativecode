@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "cli": { "analytics": false },
+  "projects": {
+    "sales-admin": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "src",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": "dist",
+            "index": "src/index.html",
+            "browser": "src/main.ts",
+            "polyfills": ["zone.js"],
+            "tsConfig": "tsconfig.json",
+            "styles": ["src/styles.css"]
+          },
+          "configurations": {
+            "production": {
+              "optimization": true,
+              "outputHashing": "all",
+              "sourceMap": false,
+              "baseHref": "/admin/",
+              "budgets": [
+                { "type": "initial", "maximumWarning": "750kb", "maximumError": "1mb" }
+              ]
+            },
+            "development": { "optimization": false, "sourceMap": true }
+          }
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": { "development": { "buildTarget": "sales-admin:build:development" } },
+          "defaultConfiguration": "development"
+        }
+      }
+    }
+  }
+}

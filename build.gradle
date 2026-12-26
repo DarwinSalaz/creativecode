@@ -100,3 +100,14 @@ if (project.hasProperty('packageSportsWeb')) {
         from('sports-web/dist/browser') { into 'static/sports' }
     }
 }
+
+if (project.hasProperty('packageSalesAdminWeb')) {
+    processResources {
+        doFirst {
+            if (!file('sales-admin-web/dist/browser/index.html').exists()) {
+                throw new GradleException('Build sales-admin-web first: cd sales-admin-web && npm ci && npm run build')
+            }
+        }
+        from('sales-admin-web/dist/browser') { into 'static/admin' }
+    }
+}

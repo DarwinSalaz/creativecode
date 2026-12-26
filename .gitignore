@@ -17,4 +17,7 @@ node_modules/
 sports-web/dist/
 sports-web/.angular/
 sports-web/out-tsc/
+sales-admin-web/dist/
+sales-admin-web/.angular/
+sales-admin-web/out-tsc/
 __pycache__/

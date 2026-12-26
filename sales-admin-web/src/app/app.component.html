@@ -1,0 +1,113 @@
+<main *ngIf="!actor" class="login-shell">
+  <section class="login-story">
+    <div class="brand"><span class="brand-mark">P</span><span>PORTFOLIO</span></div>
+    <div class="story-copy">
+      <p class="eyebrow">Centro de control</p>
+      <h1>El negocio,<br><em>en perspectiva.</em></h1>
+      <p>Ventas, recaudo, cartera y caja reunidos para tomar decisiones con contexto.</p>
+    </div>
+    <div class="story-orbit"></div>
+  </section>
+  <section class="login-panel">
+    <form (ngSubmit)="login()">
+      <p class="eyebrow">Acceso administrativo</p>
+      <h2>Bienvenido de nuevo</h2>
+      <p class="muted">Ingresa con el usuario administrador de Portfolio.</p>
+      <label>Usuario<input name="username" [(ngModel)]="username" autocomplete="username" placeholder="Tu usuario"></label>
+      <label>Contraseña<input name="password" [(ngModel)]="password" autocomplete="current-password" type="password" placeholder="••••••••"></label>
+      <p *ngIf="error" class="form-error">{{ error }}</p>
+      <button type="submit" [disabled]="loading || !username || !password">{{ loading ? 'Ingresando…' : 'Ingresar al tablero' }}</button>
+    </form>
+  </section>
+</main>
+
+<div *ngIf="actor" class="app-shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">P</span><span>PORTFOLIO</span></div>
+    <nav>
+      <button class="nav-item active"><span>⌁</span>Visión general</button>
+      <button class="nav-item" disabled><span>▤</span>Informes <small>PRÓXIMO</small></button>
+      <button class="nav-item" disabled><span>⇧</span>Cargues masivos <small>PRÓXIMO</small></button>
+      <button class="nav-item" disabled><span>◎</span>Control de caja <small>PRÓXIMO</small></button>
+    </nav>
+    <div class="sidebar-foot">
+      <span class="avatar">{{ actor.name.charAt(0) }}</span>
+      <div><strong>{{ actor.name }} {{ actor.last_name || '' }}</strong><small>Administrador</small></div>
+      <button title="Cerrar sesión" (click)="logout()">↗</button>
+    </div>
+  </aside>
+
+  <main class="dashboard">
+    <header class="topbar">
+      <div><p class="eyebrow">Resumen ejecutivo</p><h1>Visión general</h1></div>
+      <div class="filters">
+        <label>Periodo<select [(ngModel)]="months" (ngModelChange)="loadDashboard()"><option [ngValue]="6">6 meses</option><option [ngValue]="12">12 meses</option><option [ngValue]="24">24 meses</option></select></label>
+        <label>Cartera<select [(ngModel)]="walletId" (ngModelChange)="loadDashboard()"><option [ngValue]="0">Todas las carteras</option><option *ngFor="let wallet of walletOptions" [ngValue]="wallet.wallet_id">{{ wallet.name }}</option></select></label>
+        <button class="refresh" (click)="loadDashboard()" [disabled]="loading" title="Actualizar">↻</button>
+      </div>
+    </header>
+
+    <div *ngIf="loading && !data" class="loading-state"><span></span><p>Construyendo la visión del negocio…</p></div>
+    <div *ngIf="error" class="error-banner">{{ error }} <button (click)="loadDashboard()">Reintentar</button></div>
+
+    <ng-container *ngIf="data as dashboardData">
+      <section class="intro-line">
+        <p>Del <strong>{{ dashboardData.period.from | date:'dd MMM yyyy':'UTC':'es' }}</strong> al <strong>{{ dashboardData.period.to | date:'dd MMM yyyy':'UTC':'es' }}</strong></p>
+        <span [class.spinning]="loading">Actualizado {{ dashboardData.generated_at | date:'HH:mm' }}</span>
+      </section>
+
+      <section class="kpi-grid">
+        <article class="kpi primary"><div class="kpi-icon">↗</div><p>Ventas del periodo</p><strong>{{ money(dashboardData.summary.total_sales) }}</strong><small>{{ dashboardData.summary.sales_count }} ventas registradas</small></article>
+        <article class="kpi"><div class="kpi-icon teal">↓</div><p>Total recaudado</p><strong>{{ money(dashboardData.summary.total_collected) }}</strong><small>{{ dashboardData.summary.payments_count }} abonos + señas</small></article>
+        <article class="kpi"><div class="kpi-icon amber">◒</div><p>Cartera pendiente</p><strong>{{ money(dashboardData.summary.active_debt) }}</strong><small>{{ dashboardData.summary.overdue_accounts }} cuentas vencidas</small></article>
+        <article class="kpi"><div class="kpi-icon ink">◎</div><p>Clientes activos</p><strong>{{ dashboardData.summary.active_customers | number }}</strong><small>Con cuentas vigentes</small></article>
+      </section>
+
+      <section class="content-grid">
+        <article class="panel evolution">
+          <div class="panel-head"><div><p class="eyebrow">Evolución mensual</p><h2>Ventas y recaudo</h2></div><div class="legend"><span class="sales-dot"></span>Ventas <span class="collection-dot"></span>Recaudo</div></div>
+          <div class="chart-wrap">
+            <svg viewBox="0 0 700 250" preserveAspectRatio="none" aria-label="Evolución mensual">
+              <line *ngFor="let y of [36,82,128,174,220]" x1="24" [attr.y1]="y" x2="676" [attr.y2]="y" class="grid-line"/>
+              <polygon [attr.points]="areaPoints('sales')" class="sales-area"/>
+              <polyline [attr.points]="chartPoints('sales')" class="sales-line"/>
+              <polyline [attr.points]="chartPoints('collections')" class="collection-line"/>
+              <ng-container *ngFor="let metric of dashboardData.monthly; let i=index">
+                <circle [attr.cx]="chartX(i, dashboardData.monthly.length)" [attr.cy]="chartY(metric.sales)" r="4" class="sales-point"><title>{{ monthLabel(metric) }}: {{ money(metric.sales) }}</title></circle>
+                <circle [attr.cx]="chartX(i, dashboardData.monthly.length)" [attr.cy]="chartY(metric.collections)" r="4" class="collection-point"><title>{{ monthLabel(metric) }}: {{ money(metric.collections) }}</title></circle>
+              </ng-container>
+            </svg>
+            <div class="axis"><span *ngFor="let metric of dashboardData.monthly; let i=index" [class.hide-mobile]="dashboardData.monthly.length > 8 && i % 2 !== 0">{{ monthLabel(metric) }}</span></div>
+          </div>
+        </article>
+
+        <article class="panel cash-panel">
+          <div class="panel-head"><div><p class="eyebrow">Operación actual</p><h2>Cajas activas</h2></div><span class="live-badge"><i></i>{{ dashboardData.cash.active_cash_controls }} abiertas</span></div>
+          <div class="cash-total"><p>Saldo en caja</p><strong>{{ money(dashboardData.cash.cash) }}</strong></div>
+          <dl class="cash-list">
+            <div><dt>Ingresos</dt><dd>{{ money(dashboardData.cash.revenues) }}</dd></div>
+            <div><dt>Señas</dt><dd>{{ money(dashboardData.cash.down_payments) }}</dd></div>
+            <div><dt>Comisiones</dt><dd>{{ money(dashboardData.cash.commissions) }}</dd></div>
+            <div><dt>Gastos</dt><dd class="negative">− {{ money(dashboardData.cash.expenses) }}</dd></div>
+          </dl>
+        </article>
+      </section>
+
+      <section class="panel wallets-panel">
+        <div class="panel-head"><div><p class="eyebrow">Desempeño por cartera</p><h2>Comparativo operativo</h2></div><span>{{ dashboardData.wallets.length }} carteras</span></div>
+        <div class="wallet-table">
+          <div class="wallet-row wallet-header"><span>Cartera</span><span>Clientes</span><span>Ventas</span><span>Recaudo</span><span>Saldo pendiente</span><span>Vencidas</span></div>
+          <div class="wallet-row" *ngFor="let wallet of dashboardData.wallets">
+            <span class="wallet-name"><i [style.width.%]="percent(wallet.active_debt, maxWalletDebt)"></i><strong>{{ wallet.name }}</strong></span>
+            <span data-label="Clientes">{{ wallet.customers | number }}</span>
+            <span data-label="Ventas">{{ compactMoney(wallet.sales_value) }}</span>
+            <span data-label="Recaudo">{{ compactMoney(wallet.collections) }}</span>
+            <span data-label="Saldo">{{ compactMoney(wallet.active_debt) }}</span>
+            <span data-label="Vencidas" class="overdue">{{ wallet.overdue_accounts }}</span>
+          </div>
+          <p *ngIf="!dashboardData.wallets.length" class="empty">No hay carteras activas para este filtro.</p>
+        </div>
+      </section>
+    </ng-container>
+  </main>
+</div>

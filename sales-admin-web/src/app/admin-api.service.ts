@@ -1,0 +1,31 @@
+import { Injectable } from '@angular/core';
+import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { Observable, catchError, throwError } from 'rxjs';
+import { Actor, Dashboard, LoginResponse } from './models';
+
+@Injectable({ providedIn: 'root' })
+export class AdminApiService {
+  private readonly base = '/api/portfolio/admin/v1';
+
+  constructor(private readonly http: HttpClient) {}
+
+  login(username: string, password: string): Observable<LoginResponse> {
+    return this.http.post<LoginResponse>(`${this.base}/auth/login`, { username, password }).pipe(catchError(this.error));
+  }
+
+  me(token: string): Observable<Actor> {
+    return this.http.get<Actor>(`${this.base}/me`, { headers: this.headers(token) }).pipe(catchError(this.error));
+  }
+
+  dashboard(token: string, months: number, walletId?: number): Observable<Dashboard> {
+    const wallet = walletId ? `&wallet_id=${walletId}` : '';
+    return this.http.get<Dashboard>(`${this.base}/dashboard?months=${months}${wallet}`, { headers: this.headers(token) })
+      .pipe(catchError(this.error));
+  }
+
+  private headers(token: string) { return new HttpHeaders({ Authorization: `Bearer ${token}` }); }
+
+  private error(error: HttpErrorResponse) {
+    return throwError(() => new Error(error.error?.message || 'No fue posible comunicarse con el servidor'));
+  }
+}
