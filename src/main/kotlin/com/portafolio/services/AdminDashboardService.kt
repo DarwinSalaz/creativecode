@@ -72,26 +72,26 @@ class AdminDashboardService(private val jdbc: JdbcTemplate) {
         val filter = if (walletId == null) "" else " AND wallet_id = ?"
         val args = (listOf<Any>(Timestamp.valueOf(from), Timestamp.valueOf(until)) + if (walletId == null) emptyList() else listOf<Any>(walletId)).toTypedArray()
         val sales = jdbc.queryForList(
-            """SELECT TO_CHAR(DATE_TRUNC('month',created_at),'YYYY-MM') month,
+            """SELECT TO_CHAR(DATE_TRUNC('month',created_at),'YYYY-MM') AS month_key,
                       COALESCE(SUM(total_value),0) total, COUNT(*) quantity
                  FROM services WHERE created_at >= ? AND created_at < ? AND deleted_at IS NULL$filter
                 GROUP BY DATE_TRUNC('month',created_at)""", *args
-        ).associateBy { it["month"].toString() }
+        ).associateBy { it["month_key"].toString() }
         val paymentFilter = if (walletId == null) "" else " AND s.wallet_id = ?"
         val payments = jdbc.queryForList(
-            """SELECT TO_CHAR(DATE_TRUNC('month',p.created_at),'YYYY-MM') month,
+            """SELECT TO_CHAR(DATE_TRUNC('month',p.created_at),'YYYY-MM') AS month_key,
                       COALESCE(SUM(p.value),0) total, COUNT(*) quantity
                  FROM payments p JOIN services s ON s.service_id=p.service_id
                 WHERE p.created_at >= ? AND p.created_at < ? AND p.status='created'
                   AND s.deleted_at IS NULL$paymentFilter
                 GROUP BY DATE_TRUNC('month',p.created_at)""", *args
-        ).associateBy { it["month"].toString() }
+        ).associateBy { it["month_key"].toString() }
         val down = jdbc.queryForList(
-            """SELECT TO_CHAR(DATE_TRUNC('month',created_at),'YYYY-MM') month,
+            """SELECT TO_CHAR(DATE_TRUNC('month',created_at),'YYYY-MM') AS month_key,
                       COALESCE(SUM(down_payment),0) total
                  FROM services WHERE created_at >= ? AND created_at < ? AND deleted_at IS NULL$filter
                 GROUP BY DATE_TRUNC('month',created_at)""", *args
-        ).associateBy { it["month"].toString() }
+        ).associateBy { it["month_key"].toString() }
 
         val result = mutableListOf<AdminMonthlyMetricDto>()
         var month = first
