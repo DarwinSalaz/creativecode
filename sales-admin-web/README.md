@@ -31,3 +31,7 @@ JAVA_HOME="$PWD/.local/jdks/temurin8-x64/Contents/Home" ./gradlew test bootJar \
 ```
 
 El JAR sirve la consola en `/admin/` y conserva Sports en `/sports/index.html`.
+
+## Despliegue
+
+La consola administrativa se publica junto con el backend, por lo que no requiere un servicio de despliegue independiente.
