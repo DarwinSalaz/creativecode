@@ -35,3 +35,5 @@ El JAR sirve la consola en `/admin/` y conserva Sports en `/sports/index.html`.
 ## Despliegue
 
 La consola administrativa se publica junto con el backend, por lo que no requiere un servicio de despliegue independiente.
+
+Después de publicar el JAR, se puede verificar la consola ingresando a la ruta `/admin/` del dominio del backend.
