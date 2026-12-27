@@ -1,6 +1,7 @@
 package com.portafolio.configuration
 
 import com.creativecode.sports.SportsRuntime
+import com.portafolio.controllers.AdminWebController
 import com.portafolio.controllers.LegacyRoutingProbe
 import org.junit.Test
 import org.junit.Assert.*
@@ -13,6 +14,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext
 import org.springframework.web.servlet.config.annotation.EnableWebMvc
 import org.springframework.web.bind.annotation.RestController
@@ -36,6 +38,8 @@ class SportsIsolationTest {
             val mvc=MockMvcBuilders.webAppContextSetup(context).build()
             mvc.perform(get("/api/portfolio/routing-probe")).andExpect(status().isOk).andExpect(content().string("sales"))
             mvc.perform(get("/api/sports/v1/routing-probe")).andExpect(status().isOk).andExpect(content().string("sports"))
+            mvc.perform(get("/admin/")).andExpect(status().isOk).andExpect(forwardedUrl("/admin/index.html"))
+            mvc.perform(get("/api/portfolio/admin/")).andExpect(status().isNotFound)
             mvc.perform(get("/routing-probe")).andExpect(status().isNotFound)
             mvc.perform(get("/api/portfolio/api/sports/v1/routing-probe")).andExpect(status().isNotFound)
         } finally {context.close()}
@@ -44,6 +48,7 @@ class SportsIsolationTest {
     open class RoutingConfig {
         @Bean open fun legacy()=LegacyRoutingProbe()
         @Bean open fun sports()=SportsProbe()
+        @Bean open fun adminWeb()=AdminWebController()
     }
     @RestController
     class SportsProbe {
