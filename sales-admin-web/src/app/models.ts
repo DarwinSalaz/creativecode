@@ -27,3 +27,21 @@ export interface AdminCashControl {
   commission: number; down_payments: number; total_liquidated: number; services_count: number;
   closure_value_received?: number; closure_difference?: number;
 }
+export interface BulkUploadError { rowNumber: number; field: string; message: string; }
+export interface BulkUploadValidation {
+  token?: string; expiresAt?: string;
+  validation: {
+    isValid: boolean; totalRecords: number; validRecords: number; invalidRecords: number;
+    errors: BulkUploadError[];
+    summary: { totalCustomers: number; totalServices: number; totalProducts: number; estimatedValue: number; };
+  };
+}
+export interface BulkUploadResult {
+  totalProcessed: number; successCount: number; errorCount: number;
+  results: { rowNumber: number; success: boolean; customerId?: number; serviceId?: number; message: string; }[];
+}
+export interface AdminWalletOverview {
+  dashboard: Dashboard;
+  customers: { customer_id: number; name: string; identification_number?: string; accounts: number; debt: number; overdue_accounts: number; }[];
+  recent_sales: { service_id: number; created_at: string; customer: string; total_value: number; debt: number; }[];
+}

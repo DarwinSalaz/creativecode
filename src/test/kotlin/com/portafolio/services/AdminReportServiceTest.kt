@@ -3,18 +3,23 @@ package com.portafolio.services
 import com.portafolio.dtos.ResumeWalletRequest
 import com.portafolio.mappers.ServiceMapper
 import com.portafolio.models.PaymentReportResponse
+import com.portafolio.entities.Company
+import com.portafolio.entities.Wallet
 import com.portafolio.repositories.ServiceRepository
+import com.portafolio.repositories.WalletRepository
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import java.time.LocalDateTime
+import java.util.Optional
 
 class AdminReportServiceTest {
     private val repository = mock(ServiceRepository::class.java)
     private val mapper = mock(ServiceMapper::class.java)
-    private val service = AdminReportService(repository, mapper)
+    private val walletRepository = mock(WalletRepository::class.java)
+    private val service = AdminReportService(repository, mapper, walletRepository)
     private val request = ResumeWalletRequest(
         walletId = 32,
         startsAt = LocalDateTime.of(2026, 12, 1, 15, 20),
@@ -23,6 +28,7 @@ class AdminReportServiceTest {
 
     @Test
     fun `generates payment report with normalized day range`() {
+        `when`(walletRepository.findById(32)).thenReturn(Optional.of(wallet(32, 7)))
         val rows = emptyList<com.portafolio.models.PaymentReportInterface>()
         val response = PaymentReportResponse("$0", "$0", emptyList())
         `when`(repository.reportPayments(
@@ -33,12 +39,22 @@ class AdminReportServiceTest {
         )).thenReturn(rows)
         `when`(mapper.mapPaymentReport(rows)).thenReturn(response)
 
-        assertEquals(response, service.generate("payments", request))
+        assertEquals(response, service.generate("payments", request, 7))
         verify(mapper).mapPaymentReport(rows)
     }
 
     @Test(expected = AdminApiException::class)
     fun `rejects unsupported report type`() {
-        service.generate("unknown", request)
+        service.generate("unknown", request, 7)
     }
+
+    @Test(expected = AdminApiException::class)
+    fun `rejects report for wallet outside administrator company`() {
+        `when`(walletRepository.findById(32)).thenReturn(Optional.of(wallet(32, 8)))
+        service.generate("sales", request, 7)
+    }
+
+    private fun wallet(id: Int, companyId: Int) = Wallet(
+        walletId = id, company = Company(companyId, "Company", "", true), name = "Wallet", active = true
+    )
 }

@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Observable, catchError, throwError } from 'rxjs';
-import { Actor, AdminCashControl, Dashboard, LoginResponse } from './models';
+import { Actor, AdminCashControl, AdminWalletOverview, BulkUploadResult, BulkUploadValidation, Dashboard, LoginResponse } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class AdminApiService {
@@ -33,6 +33,29 @@ export class AdminApiService {
 
   cashControls(token: string, status: string): Observable<AdminCashControl[]> {
     return this.http.get<AdminCashControl[]>(`${this.base}/cash-controls?status=${status}`, { headers: this.headers(token) })
+      .pipe(catchError(this.error));
+  }
+
+  validateBulkUpload(token: string, walletId: number, file: File): Observable<BulkUploadValidation> {
+    const form = new FormData();
+    form.append('wallet_id', String(walletId));
+    form.append('file', file, file.name);
+    return this.http.post<BulkUploadValidation>(`${this.base}/bulk-uploads/validate`, form, { headers: this.headers(token) })
+      .pipe(catchError(this.error));
+  }
+
+  processBulkUpload(token: string, validationToken: string): Observable<BulkUploadResult> {
+    return this.http.post<BulkUploadResult>(`${this.base}/bulk-uploads/process`, { token: validationToken }, { headers: this.headers(token) })
+      .pipe(catchError(this.error));
+  }
+
+  bulkUploadTemplate(token: string): Observable<Blob> {
+    return this.http.get(`${this.base}/bulk-uploads/template`, { headers: this.headers(token), responseType: 'blob' })
+      .pipe(catchError(this.error));
+  }
+
+  walletOverview(token: string, walletId: number, months: number): Observable<AdminWalletOverview> {
+    return this.http.get<AdminWalletOverview>(`${this.base}/wallets/${walletId}/overview?months=${months}`, { headers: this.headers(token) })
       .pipe(catchError(this.error));
   }
 

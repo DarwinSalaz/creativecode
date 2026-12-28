@@ -3,7 +3,7 @@ import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { AdminApiService } from './admin-api.service';
-import { Actor, AdminCashControl, Dashboard, MonthlyMetric, WalletMetric } from './models';
+import { Actor, AdminCashControl, AdminWalletOverview, BulkUploadResult, BulkUploadValidation, Dashboard, MonthlyMetric, WalletMetric } from './models';
 
 @Component({
   selector: 'app-root',
@@ -22,7 +22,7 @@ export class AppComponent implements OnInit {
   walletId = 0;
   walletSearch = '';
   walletSort: 'debt' | 'sales' | 'collections' | 'name' = 'debt';
-  activeView: 'dashboard' | 'reports' | 'cash' = 'dashboard';
+  activeView: 'dashboard' | 'reports' | 'uploads' | 'cash' = 'dashboard';
   reportType: 'sales' | 'payments' | 'overdue' = 'sales';
   reportWalletId = 0;
   reportFrom = this.dateInput(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
@@ -35,6 +35,16 @@ export class AppComponent implements OnInit {
   cashSearch = '';
   cashLoading = false;
   cashError = '';
+  uploadWalletId = 0;
+  uploadFile?: File;
+  uploadValidation?: BulkUploadValidation;
+  uploadResult?: BulkUploadResult;
+  uploadConfirmed = false;
+  uploadLoading = false;
+  uploadError = '';
+  selectedWallet?: AdminWalletOverview;
+  walletDetailLoading = false;
+  walletDetailError = '';
   loading = false;
   error = '';
   private allWallets: WalletMetric[] = [];
@@ -89,10 +99,80 @@ export class AppComponent implements OnInit {
     this.data = undefined;
   }
 
-  openView(view: 'dashboard' | 'reports' | 'cash'): void {
+  openView(view: 'dashboard' | 'reports' | 'uploads' | 'cash'): void {
     this.activeView = view;
     this.error = '';
     if (view === 'cash' && !this.cashControls.length) this.loadCashControls();
+  }
+
+  openWallet(wallet: WalletMetric): void {
+    this.selectedWallet = undefined;
+    this.walletDetailError = '';
+    this.walletDetailLoading = true;
+    this.api.walletOverview(this.token, wallet.wallet_id, this.months).pipe(finalize(() => this.walletDetailLoading = false)).subscribe({
+      next: overview => this.selectedWallet = overview,
+      error: error => this.walletDetailError = error.message
+    });
+  }
+
+  closeWallet(): void { this.selectedWallet = undefined; this.walletDetailError = ''; }
+
+  chooseUploadFile(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.uploadFile = input.files?.[0];
+    this.resetUploadReview();
+    if (this.uploadFile && this.uploadFile.size > 10 * 1024 * 1024) {
+      this.uploadError = 'El archivo supera el límite de 10 MB.';
+      this.uploadFile = undefined;
+      input.value = '';
+    }
+  }
+
+  uploadWalletChanged(): void { this.resetUploadReview(); }
+
+  validateUpload(): void {
+    if (!this.uploadWalletId || !this.uploadFile) {
+      this.uploadError = 'Selecciona una cartera y un archivo Excel.';
+      return;
+    }
+    this.uploadLoading = true;
+    this.uploadError = '';
+    this.uploadResult = undefined;
+    this.api.validateBulkUpload(this.token, this.uploadWalletId, this.uploadFile)
+      .pipe(finalize(() => this.uploadLoading = false))
+      .subscribe({ next: response => this.uploadValidation = response, error: error => this.uploadError = error.message });
+  }
+
+  processUpload(): void {
+    const validationToken = this.uploadValidation?.token;
+    if (!validationToken || !this.uploadConfirmed) return;
+    this.uploadLoading = true;
+    this.uploadError = '';
+    this.api.processBulkUpload(this.token, validationToken).pipe(finalize(() => this.uploadLoading = false)).subscribe({
+      next: result => { this.uploadResult = result; this.uploadValidation = undefined; this.uploadConfirmed = false; },
+      error: error => this.uploadError = error.message
+    });
+  }
+
+  downloadUploadTemplate(): void {
+    this.uploadError = '';
+    this.api.bulkUploadTemplate(this.token).subscribe({
+      next: blob => {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'plantilla-cargue-masivo.xlsx';
+        link.click();
+        URL.revokeObjectURL(link.href);
+      },
+      error: error => this.uploadError = error.message
+    });
+  }
+
+  private resetUploadReview(): void {
+    this.uploadValidation = undefined;
+    this.uploadResult = undefined;
+    this.uploadConfirmed = false;
+    this.uploadError = '';
   }
 
   loadCashControls(): void {
@@ -219,6 +299,12 @@ export class AppComponent implements OnInit {
     const values = this.data?.monthly || [];
     if (!values.length) return '';
     return values.map((item, index) => `${this.chartX(index, values.length)},${this.chartY(item[key])}`).join(' ');
+  }
+
+  walletDetailPoints(key: 'sales' | 'collections'): string {
+    const values = this.selectedWallet?.dashboard.monthly || [];
+    const max = Math.max(...values.map(item => Number(item[key] || 0)), 1);
+    return values.map((item, index) => `${this.chartX(index, values.length)},${220 - (Number(item[key] || 0) / max) * 184}`).join(' ');
   }
 
   areaPoints(key: 'sales' | 'collections'): string {

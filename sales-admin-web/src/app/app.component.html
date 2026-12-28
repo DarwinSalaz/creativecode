@@ -27,7 +27,7 @@
     <nav>
       <button class="nav-item" [class.active]="activeView === 'dashboard'" (click)="openView('dashboard')"><span>⌁</span>Visión general</button>
       <button class="nav-item" [class.active]="activeView === 'reports'" (click)="openView('reports')"><span>▤</span>Informes</button>
-      <button class="nav-item" disabled><span>⇧</span>Cargues masivos <small>PRÓXIMO</small></button>
+      <button class="nav-item" [class.active]="activeView === 'uploads'" (click)="openView('uploads')"><span>⇧</span>Cargues masivos</button>
       <button class="nav-item" [class.active]="activeView === 'cash'" (click)="openView('cash')"><span>◎</span>Control de caja</button>
     </nav>
     <div class="sidebar-foot">
@@ -125,7 +125,7 @@
         <div class="wallet-table">
           <div class="wallet-row wallet-header"><span>Cartera</span><span>Clientes</span><span>Ventas</span><span>Recaudo</span><span>Saldo pendiente</span><span>Vencidas</span></div>
           <div class="wallet-row" *ngFor="let wallet of visibleWallets">
-            <span class="wallet-name"><i [style.width.%]="percent(wallet.active_debt, maxWalletDebt)"></i><strong>{{ wallet.name }}</strong></span>
+            <span class="wallet-name"><i [style.width.%]="percent(wallet.active_debt, maxWalletDebt)"></i><button (click)="openWallet(wallet)" [attr.aria-label]="'Ver cartera ' + wallet.name">{{ wallet.name }} <b>↗</b></button></span>
             <span data-label="Clientes">{{ wallet.customers | number }}</span>
             <span data-label="Ventas">{{ compactMoney(wallet.sales_value) }}</span>
             <span data-label="Recaudo">{{ compactMoney(wallet.collections) }}</span>
@@ -134,6 +134,30 @@
           </div>
           <p *ngIf="!visibleWallets.length" class="empty">No encontramos carteras con ese criterio.</p>
         </div>
+        <section class="wallet-detail panel" *ngIf="selectedWallet as detail">
+          <div class="panel-head"><div><p class="eyebrow">Detalle de cartera</p><h2>{{ detail.dashboard.wallets[0]?.name }}</h2></div><button class="detail-close" (click)="closeWallet()">Cerrar</button></div>
+          <div class="detail-kpis">
+            <article><small>Ventas del periodo</small><strong>{{ money(detail.dashboard.summary.total_sales) }}</strong></article>
+            <article><small>Recaudo del periodo</small><strong>{{ money(detail.dashboard.summary.total_collected) }}</strong></article>
+            <article><small>Saldo pendiente</small><strong>{{ money(detail.dashboard.summary.active_debt) }}</strong></article>
+            <article><small>Cuentas vencidas</small><strong>{{ detail.dashboard.summary.overdue_accounts | number }}</strong></article>
+          </div>
+          <div class="detail-grid">
+            <section><div class="detail-heading"><h3>Clientes con mayor saldo</h3><small>Primeros 12</small></div><div class="detail-list">
+              <article *ngFor="let customer of detail.customers"><span class="detail-avatar">{{ customer.name.charAt(0) }}</span><div class="detail-name"><strong>{{ customer.name }}</strong><small>{{ customer.identification_number || 'Sin documento' }} · {{ customer.accounts }} cuentas · {{ customer.overdue_accounts }} vencidas</small></div><b>{{ money(customer.debt) }}</b></article>
+              <p *ngIf="!detail.customers.length" class="empty">No hay clientes con cuentas activas.</p>
+            </div></section>
+            <section><div class="detail-heading"><h3>Ventas recientes</h3><small>Últimas 10</small></div><div class="detail-list">
+              <article *ngFor="let sale of detail.recent_sales"><span class="sale-id">#{{ sale.service_id }}</span><div class="detail-name"><strong>{{ sale.customer }}</strong><small>{{ sale.created_at | date:'dd MMM yyyy, HH:mm':'UTC':'es' }}</small></div><b>{{ money(sale.total_value) }}</b></article>
+              <p *ngIf="!detail.recent_sales.length" class="empty">No hay ventas registradas.</p>
+            </div></section>
+          </div>
+          <div class="detail-evolution"><div class="detail-heading"><h3>Evolución mensual</h3><span class="legend"><i class="sales-dot"></i>Ventas <i class="collection-dot"></i>Recaudo</span></div>
+            <div class="chart-wrap"><svg viewBox="0 0 700 250" preserveAspectRatio="none"><line *ngFor="let y of [36,82,128,174,220]" x1="24" [attr.y1]="y" x2="676" [attr.y2]="y" class="grid-line"/><polyline [attr.points]="walletDetailPoints('sales')" class="sales-line"/><polyline [attr.points]="walletDetailPoints('collections')" class="collection-line"/></svg><div class="axis"><span *ngFor="let metric of detail.dashboard.monthly">{{ monthLabel(metric) }}</span></div></div>
+          </div>
+        </section>
+        <div *ngIf="walletDetailLoading" class="detail-loading"><span></span>Consultando la cartera…</div>
+        <p *ngIf="walletDetailError" class="report-error">{{ walletDetailError }}</p>
       </section>
     </ng-container>
     </ng-container>
@@ -193,6 +217,64 @@
           </section>
         </div>
       </section>
+    </ng-container>
+
+    <ng-container *ngIf="activeView === 'uploads'">
+      <header class="topbar uploads-topbar">
+        <div><p class="eyebrow">Importación asistida</p><h1>Cargues masivos</h1><p class="page-lead">Valida clientes, ventas y productos antes de registrar información en una cartera.</p></div>
+        <button class="template-button" (click)="downloadUploadTemplate()"><span>↓</span> Descargar plantilla</button>
+      </header>
+
+      <section class="upload-steps">
+        <article class="active"><span>1</span><div><strong>Preparar</strong><small>Selecciona cartera y Excel</small></div></article>
+        <article [class.active]="uploadValidation"><span>2</span><div><strong>Validar</strong><small>Revisa errores y totales</small></div></article>
+        <article [class.active]="uploadResult"><span>3</span><div><strong>Confirmar</strong><small>Registra las filas válidas</small></div></article>
+      </section>
+
+      <div class="upload-layout">
+        <section class="panel upload-builder">
+          <div class="panel-head"><div><p class="eyebrow">Archivo de entrada</p><h2>Configura el cargue</h2></div><span class="secure-label">Solo administradores</span></div>
+          <label class="upload-wallet">Cartera destino<select [(ngModel)]="uploadWalletId" (ngModelChange)="uploadWalletChanged()"><option [ngValue]="0">Seleccionar cartera</option><option *ngFor="let wallet of walletOptions" [ngValue]="wallet.wallet_id">{{ wallet.name }}</option></select></label>
+          <label class="file-drop" [class.has-file]="uploadFile">
+            <input type="file" accept=".xlsx,.xls" (change)="chooseUploadFile($event)">
+            <span class="file-icon">⇧</span>
+            <strong>{{ uploadFile?.name || 'Selecciona un archivo Excel' }}</strong>
+            <small>{{ uploadFile ? ((uploadFile.size / 1024) | number:'1.0-0') + ' KB · listo para validar' : 'Formatos .xlsx o .xls · máximo 10 MB · hasta 500 filas' }}</small>
+          </label>
+          <button class="validate-upload" (click)="validateUpload()" [disabled]="uploadLoading || !uploadWalletId || !uploadFile">{{ uploadLoading ? 'Procesando…' : 'Validar archivo' }}</button>
+          <p *ngIf="uploadError" class="report-error">{{ uploadError }}</p>
+          <div class="upload-help"><strong>Antes de comenzar</strong><p>Usa la plantilla sin cambiar el orden de las 21 columnas. Los productos deben existir previamente en la cartera elegida.</p></div>
+        </section>
+
+        <section class="panel upload-review" *ngIf="uploadValidation as review">
+          <div class="review-state" [class.invalid]="!review.validation.isValid"><span>{{ review.validation.isValid ? '✓' : '!' }}</span><div><p class="eyebrow">Resultado de validación</p><h2>{{ review.validation.isValid ? 'Archivo listo para cargar' : 'Hay datos por corregir' }}</h2></div></div>
+          <div class="review-metrics">
+            <article><small>Filas</small><strong>{{ review.validation.totalRecords }}</strong></article>
+            <article><small>Válidas</small><strong>{{ review.validation.validRecords }}</strong></article>
+            <article><small>Con error</small><strong>{{ review.validation.invalidRecords }}</strong></article>
+            <article><small>Valor estimado</small><strong>{{ money(review.validation.summary.estimatedValue) }}</strong></article>
+          </div>
+          <div class="validation-errors" *ngIf="review.validation.errors.length">
+            <h3>Correcciones necesarias</h3>
+            <div *ngFor="let item of review.validation.errors | slice:0:50"><span>Fila {{ item.rowNumber || 'general' }}</span><p>{{ item.message }}</p></div>
+            <small *ngIf="review.validation.errors.length > 50">Se muestran los primeros 50 de {{ review.validation.errors.length }} errores.</small>
+          </div>
+          <div class="upload-confirm" *ngIf="review.validation.isValid">
+            <div class="confirm-warning"><span>!</span><p><strong>Confirma antes de registrar.</strong> Cada fila crea un cliente y una venta. Si una fila falla durante el proceso, las anteriores exitosas no se revierten.</p></div>
+            <label><input type="checkbox" [(ngModel)]="uploadConfirmed"> Revisé la cartera, los totales y deseo registrar {{ review.validation.validRecords }} filas.</label>
+            <button (click)="processUpload()" [disabled]="uploadLoading || !uploadConfirmed">{{ uploadLoading ? 'Registrando…' : 'Confirmar cargue definitivo' }}</button>
+            <small>La validación vence en 15 minutos y solo puede utilizarse una vez.</small>
+          </div>
+        </section>
+
+        <section class="panel upload-review upload-finished" *ngIf="uploadResult as result">
+          <div class="review-state" [class.invalid]="result.errorCount"><span>{{ result.errorCount ? '!' : '✓' }}</span><div><p class="eyebrow">Proceso finalizado</p><h2>{{ result.successCount }} de {{ result.totalProcessed }} filas registradas</h2></div></div>
+          <div class="review-metrics result-metrics"><article><small>Procesadas</small><strong>{{ result.totalProcessed }}</strong></article><article><small>Exitosas</small><strong>{{ result.successCount }}</strong></article><article><small>Fallidas</small><strong>{{ result.errorCount }}</strong></article></div>
+          <div class="validation-errors" *ngIf="result.errorCount"><h3>Filas no registradas</h3><div *ngFor="let item of result.results"><ng-container *ngIf="!item.success"><span>Fila {{ item.rowNumber }}</span><p>{{ item.message }}</p></ng-container></div></div>
+        </section>
+
+        <section class="upload-empty" *ngIf="!uploadValidation && !uploadResult"><span>⇧</span><h2>Primero validamos, luego registramos</h2><p>Ningún dato se guarda al seleccionar o validar el archivo.</p></section>
+      </div>
     </ng-container>
 
     <ng-container *ngIf="activeView === 'cash'">

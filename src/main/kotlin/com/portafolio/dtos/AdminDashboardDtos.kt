@@ -71,3 +71,26 @@ data class AdminDashboardResponse(
     val wallets: List<AdminWalletMetricDto>,
     val cash: AdminCashOverviewDto
 )
+
+data class AdminWalletCustomerDto(
+    @JsonProperty("customer_id") val customerId: Long,
+    val name: String,
+    @JsonProperty("identification_number") val identificationNumber: String?,
+    val accounts: Long,
+    val debt: BigDecimal,
+    @JsonProperty("overdue_accounts") val overdueAccounts: Long
+)
+
+data class AdminWalletRecentSaleDto(
+    @JsonProperty("service_id") val serviceId: Long,
+    @JsonProperty("created_at") val createdAt: String,
+    val customer: String,
+    @JsonProperty("total_value") val totalValue: BigDecimal,
+    val debt: BigDecimal
+)
+
+data class AdminWalletOverviewResponse(
+    val dashboard: AdminDashboardResponse,
+    val customers: List<AdminWalletCustomerDto>,
+    @JsonProperty("recent_sales") val recentSales: List<AdminWalletRecentSaleDto>
+)

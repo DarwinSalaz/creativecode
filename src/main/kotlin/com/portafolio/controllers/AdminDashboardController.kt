@@ -8,6 +8,9 @@ import org.springframework.http.ResponseEntity
 import org.springframework.security.authentication.BadCredentialsException
 import org.springframework.web.bind.annotation.*
 import org.springframework.stereotype.Controller
+import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
+import org.springframework.web.multipart.MultipartFile
 import javax.validation.Valid
 
 @RestController
@@ -18,7 +21,8 @@ class AdminDashboardController(
     private val access: AdminAccessService,
     private val dashboard: AdminDashboardService,
     private val reports: AdminReportService,
-    private val cashControls: AdminCashControlService
+    private val cashControls: AdminCashControlService,
+    private val bulkUploads: AdminBulkUploadService
 ) {
     @PostMapping("/auth/login")
     fun login(@RequestBody request: AdminLoginRequest): AdminLoginResponse {
@@ -42,20 +46,49 @@ class AdminDashboardController(
         @RequestHeader("Authorization") authorization: String,
         @RequestParam(defaultValue = "12") months: Int,
         @RequestParam(required = false, name = "wallet_id") walletId: Int?
-    ) = access.authenticate(authorization).let { dashboard.dashboard(months, walletId) }
+    ) = access.authenticate(authorization).let { dashboard.dashboard(months, walletId, it.companyId) }
+
+    @GetMapping("/wallets/{walletId}/overview")
+    fun walletOverview(
+        @RequestHeader("Authorization") authorization: String,
+        @PathVariable walletId: Int,
+        @RequestParam(defaultValue = "12") months: Int
+    ) = access.authenticate(authorization).let { dashboard.walletOverview(months, walletId, it.companyId) }
 
     @PostMapping("/reports/{type}")
     fun report(
         @RequestHeader("Authorization") authorization: String,
         @PathVariable type: String,
         @Valid @RequestBody request: com.portafolio.dtos.ResumeWalletRequest
-    ) = access.authenticate(authorization).let { reports.generate(type, request) }
+    ) = access.authenticate(authorization).let { reports.generate(type, request, it.companyId) }
 
     @GetMapping("/cash-controls")
     fun cashControls(
         @RequestHeader("Authorization") authorization: String,
         @RequestParam(defaultValue = "active") status: String
     ) = access.authenticate(authorization).let { cashControls.list(it.companyId, status) }
+
+    @GetMapping("/bulk-uploads/template")
+    fun bulkUploadTemplate(@RequestHeader("Authorization") authorization: String): ResponseEntity<ByteArray> {
+        access.authenticate(authorization)
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=plantilla-cargue-masivo.xlsx")
+            .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+            .body(bulkUploads.template())
+    }
+
+    @PostMapping("/bulk-uploads/validate", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
+    fun validateBulkUpload(
+        @RequestHeader("Authorization") authorization: String,
+        @RequestParam("file") file: MultipartFile,
+        @RequestParam("wallet_id") walletId: Int
+    ) = access.authenticate(authorization).let { bulkUploads.validate(file, walletId, it) }
+
+    @PostMapping("/bulk-uploads/process")
+    fun processBulkUpload(
+        @RequestHeader("Authorization") authorization: String,
+        @RequestBody request: AdminBulkUploadProcessRequest
+    ) = access.authenticate(authorization).let { bulkUploads.process(request.token, authorization, it) }
 }
 
 @ControllerAdvice(assignableTypes = [AdminDashboardController::class])

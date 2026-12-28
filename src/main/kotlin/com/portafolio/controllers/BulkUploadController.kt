@@ -116,7 +116,7 @@ class BulkUploadController {
                     .body(mapOf("error" to "El archivo contiene errores de validación", "validation" to validation))
             }
 
-            val result = bulkUploadService.processBulkUpload(request, authorization)
+            val result = bulkUploadService.processBulkUpload(request, authorization, user.companyId)
             return ResponseEntity.ok(result)
 
         } catch (e: Exception) {

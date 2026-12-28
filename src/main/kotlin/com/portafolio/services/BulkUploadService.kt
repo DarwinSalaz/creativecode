@@ -30,7 +30,7 @@ class BulkUploadService {
     private val DATE_FORMAT_SLASH = DateTimeFormatter.ofPattern("MM/dd/yyyy")
     private val DATE_TIME_FORMAT_DASH = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
     
-    fun processBulkUpload(request: BulkUploadRequest, authToken: String): BulkUploadResult {
+    fun processBulkUpload(request: BulkUploadRequest, authToken: String, companyId: Int = 1): BulkUploadResult {
         val results = mutableListOf<RecordResult>()
         
         // Obtener productos disponibles usando el walletId del request
@@ -40,7 +40,7 @@ class BulkUploadService {
         for ((index, record) in request.records.withIndex()) {
             try {
                 // Crear cliente usando el controlador
-                val customerId = registerCustomer(record, request.walletId)
+                val customerId = registerCustomer(record, request.walletId, companyId)
                 
                 // Crear servicio usando el controlador
                 val serviceResult = registerService(record, customerId, productMap, authToken, request.walletId)
@@ -93,14 +93,14 @@ class BulkUploadService {
         }
     }
     
-    private fun registerCustomer(record: BulkUploadRecord, walletId: Int): Long {
+    private fun registerCustomer(record: BulkUploadRecord, walletId: Int, companyId: Int): Long {
         var cellphone = record.cellphone ?: "0"
         if (cellphone.trim().isEmpty()) {
             cellphone = "0"
         }
         
         val customerDto = CustomerDto(
-            companyId = 1,
+            companyId = companyId,
             name = record.name,
             lastName = record.last_name,
             cellphone = cellphone,
