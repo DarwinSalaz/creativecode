@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Observable, catchError, throwError } from 'rxjs';
-import { Actor, AdminCashControl, AdminWalletOverview, BulkUploadResult, BulkUploadValidation, Dashboard, LoginResponse } from './models';
+import { Actor, AdminCashControl, AdminUserOption, AdminWalletOverview, BulkUploadResult, BulkUploadValidation, Dashboard, LoginResponse } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class AdminApiService {
@@ -23,12 +23,17 @@ export class AdminApiService {
       .pipe(catchError(this.error));
   }
 
-  report(token: string, type: string, walletId: number, from: string, to: string): Observable<unknown> {
+  report(token: string, type: string, walletId: number, from: string, to: string, userId = 0): Observable<unknown> {
     return this.http.post(`${this.base}/reports/${type}`, {
       wallet_id: walletId,
       starts_at: `${from}T00:00:00`,
-      ends_at: `${to}T23:59:59`
+      ends_at: `${to}T23:59:59`,
+      application_user_id: userId
     }, { headers: this.headers(token) }).pipe(catchError(this.error));
+  }
+
+  users(token: string): Observable<AdminUserOption[]> {
+    return this.http.get<AdminUserOption[]>(`${this.base}/users`, { headers: this.headers(token) }).pipe(catchError(this.error));
   }
 
   cashControls(token: string, status: string): Observable<AdminCashControl[]> {

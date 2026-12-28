@@ -3,7 +3,7 @@ import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { AdminApiService } from './admin-api.service';
-import { Actor, AdminCashControl, AdminWalletOverview, BulkUploadResult, BulkUploadValidation, Dashboard, MonthlyMetric, WalletMetric } from './models';
+import { Actor, AdminCashControl, AdminUserOption, AdminWalletOverview, BulkUploadResult, BulkUploadValidation, Dashboard, MonthlyMetric, WalletMetric } from './models';
 
 @Component({
   selector: 'app-root',
@@ -25,6 +25,10 @@ export class AppComponent implements OnInit {
   activeView: 'dashboard' | 'reports' | 'uploads' | 'cash' = 'dashboard';
   reportType: 'sales' | 'payments' | 'overdue' = 'sales';
   reportWalletId = 0;
+  reportUserId = 0;
+  adminUsers: AdminUserOption[] = [];
+  usersLoading = false;
+  usersError = '';
   reportFrom = this.dateInput(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   reportTo = this.dateInput(new Date());
   reportData?: Record<string, unknown>;
@@ -103,6 +107,16 @@ export class AppComponent implements OnInit {
     this.activeView = view;
     this.error = '';
     if (view === 'cash' && !this.cashControls.length) this.loadCashControls();
+    if (view === 'reports' && !this.adminUsers.length && !this.usersLoading) this.loadAdminUsers();
+  }
+
+  loadAdminUsers(): void {
+    this.usersLoading = true;
+    this.usersError = '';
+    this.api.users(this.token).pipe(finalize(() => this.usersLoading = false)).subscribe({
+      next: users => this.adminUsers = users,
+      error: error => this.usersError = error.message
+    });
   }
 
   openWallet(wallet: WalletMetric): void {
@@ -211,7 +225,7 @@ export class AppComponent implements OnInit {
     this.reportLoading = true;
     this.reportError = '';
     this.reportData = undefined;
-    this.api.report(this.token, this.reportType, this.reportWalletId, this.reportFrom, this.reportTo)
+    this.api.report(this.token, this.reportType, this.reportWalletId, this.reportFrom, this.reportTo, this.reportUserId)
       .pipe(finalize(() => this.reportLoading = false))
       .subscribe({
         next: response => this.reportData = response as Record<string, unknown>,
@@ -260,6 +274,20 @@ export class AppComponent implements OnInit {
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }));
     link.download = `informe-${this.reportType}-${this.reportFrom}-${this.reportTo}.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
+
+  downloadUploadResult(): void {
+    if (!this.uploadResult) return;
+    const columns = ['Fila', 'Estado', 'ID cliente', 'ID cuenta', 'Detalle'];
+    const rows = this.uploadResult.results.map(result => [
+      result.rowNumber, result.success ? 'Registrado' : 'Error', result.customerId || '', result.serviceId || '', result.message
+    ]);
+    const csv = [columns, ...rows].map(row => row.map(value => this.csvCell(value)).join(',')).join('\r\n');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }));
+    link.download = `resultado-cargue-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(link.href);
   }

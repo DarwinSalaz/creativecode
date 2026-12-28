@@ -94,3 +94,12 @@ data class AdminWalletOverviewResponse(
     val customers: List<AdminWalletCustomerDto>,
     @JsonProperty("recent_sales") val recentSales: List<AdminWalletRecentSaleDto>
 )
+
+data class AdminUserOptionDto(
+    @JsonProperty("application_user_id") val applicationUserId: Long,
+    val username: String,
+    val name: String,
+    @JsonProperty("last_name") val lastName: String?,
+    @JsonProperty("user_profile_id") val userProfileId: Int,
+    val active: Boolean
+)

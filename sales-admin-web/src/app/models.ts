@@ -45,3 +45,7 @@ export interface AdminWalletOverview {
   customers: { customer_id: number; name: string; identification_number?: string; accounts: number; debt: number; overdue_accounts: number; }[];
   recent_sales: { service_id: number; created_at: string; customer: string; total_value: number; debt: number; }[];
 }
+export interface AdminUserOption {
+  application_user_id: number; username: string; name: string; last_name?: string;
+  user_profile_id: number; active: boolean;
+}

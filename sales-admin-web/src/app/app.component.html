@@ -186,10 +186,13 @@
             <div class="panel-head"><div><p class="eyebrow">Configurar consulta</p><h2>{{ reportTitle }}</h2></div><span class="secure-label">Acceso administrativo</span></div>
             <div class="report-filters">
               <label>Cartera<select [(ngModel)]="reportWalletId"><option [ngValue]="0">Seleccionar cartera</option><option *ngFor="let wallet of walletOptions" [ngValue]="wallet.wallet_id">{{ wallet.name }}</option></select></label>
+              <label>Usuario<select [(ngModel)]="reportUserId"><option [ngValue]="0">Todos los usuarios</option><option *ngFor="let user of adminUsers" [ngValue]="user.application_user_id">{{ user.name }} {{ user.last_name || '' }}{{ user.active ? '' : ' (inactivo)' }}</option></select></label>
               <label>Desde<input type="date" [(ngModel)]="reportFrom"></label>
               <label>Hasta<input type="date" [(ngModel)]="reportTo"></label>
               <button class="generate-report" (click)="generateReport()" [disabled]="reportLoading">{{ reportLoading ? 'Consultando…' : 'Generar informe' }}</button>
             </div>
+            <p *ngIf="usersLoading" class="report-hint">Cargando usuarios de la empresa…</p>
+            <p *ngIf="usersError" class="report-error">No se pudo cargar la lista de usuarios: {{ usersError }} <button (click)="loadAdminUsers()">Reintentar</button></p>
             <p *ngIf="reportError" class="report-error">{{ reportError }}</p>
           </section>
 
@@ -270,6 +273,7 @@
         <section class="panel upload-review upload-finished" *ngIf="uploadResult as result">
           <div class="review-state" [class.invalid]="result.errorCount"><span>{{ result.errorCount ? '!' : '✓' }}</span><div><p class="eyebrow">Proceso finalizado</p><h2>{{ result.successCount }} de {{ result.totalProcessed }} filas registradas</h2></div></div>
           <div class="review-metrics result-metrics"><article><small>Procesadas</small><strong>{{ result.totalProcessed }}</strong></article><article><small>Exitosas</small><strong>{{ result.successCount }}</strong></article><article><small>Fallidas</small><strong>{{ result.errorCount }}</strong></article></div>
+          <button class="download-upload-result" (click)="downloadUploadResult()">↓ Descargar detalle CSV</button>
           <div class="validation-errors" *ngIf="result.errorCount"><h3>Filas no registradas</h3><div *ngFor="let item of result.results"><ng-container *ngIf="!item.success"><span>Fila {{ item.rowNumber }}</span><p>{{ item.message }}</p></ng-container></div></div>
         </section>
 

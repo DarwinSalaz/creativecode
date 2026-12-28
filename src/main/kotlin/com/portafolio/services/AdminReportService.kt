@@ -4,6 +4,7 @@ import com.portafolio.dtos.ResumeWalletRequest
 import com.portafolio.mappers.ServiceMapper
 import com.portafolio.repositories.ServiceRepository
 import com.portafolio.repositories.WalletRepository
+import com.portafolio.repositories.ApplicationUserRepository
 import org.springframework.stereotype.Service
 import java.time.temporal.ChronoUnit
 
@@ -11,16 +12,22 @@ import java.time.temporal.ChronoUnit
 class AdminReportService(
     private val repository: ServiceRepository,
     private val mapper: ServiceMapper,
-    private val walletRepository: WalletRepository
+    private val walletRepository: WalletRepository,
+    private val applicationUserRepository: ApplicationUserRepository
 ) {
     fun generate(type: String, request: ResumeWalletRequest, companyId: Int): Any {
         val wallet = walletRepository.findById(request.walletId).orElse(null)
         if (wallet == null || !wallet.active || wallet.company.companyId != companyId) {
             throw AdminApiException(404, "No se encontró la cartera solicitada")
         }
+        val requestedUserId = request.applicationUserId ?: 0L
+        if (requestedUserId != 0L) {
+            val user = applicationUserRepository.findById(requestedUserId).orElse(null)
+            if (user == null || user.companyId != companyId) throw AdminApiException(404, "No se encontró el usuario solicitado")
+        }
         val start = request.startsAt.truncatedTo(ChronoUnit.DAYS)
         val end = request.endsAt.withHour(23).withMinute(59).withSecond(59)
-        val userId = request.applicationUserId ?: 0L
+        val userId = requestedUserId
 
         return when (type.toLowerCase()) {
             "sales" -> mapper.mapReport(

@@ -55,6 +55,14 @@ class AdminDashboardController(
         @RequestParam(defaultValue = "12") months: Int
     ) = access.authenticate(authorization).let { dashboard.walletOverview(months, walletId, it.companyId) }
 
+    @GetMapping("/users")
+    fun users(@RequestHeader("Authorization") authorization: String) =
+        access.authenticate(authorization).let { user ->
+            applicationUserRepository.findAllByCompanyIdOrderByNameAsc(user.companyId).map {
+                com.portafolio.dtos.AdminUserOptionDto(it.applicationUserId, it.username, it.name, it.lastName, it.userProfileId, it.active)
+            }
+        }
+
     @PostMapping("/reports/{type}")
     fun report(
         @RequestHeader("Authorization") authorization: String,

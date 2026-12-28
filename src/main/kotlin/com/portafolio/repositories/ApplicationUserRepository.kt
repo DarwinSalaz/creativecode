@@ -8,5 +8,6 @@ import org.springframework.stereotype.Repository
 interface ApplicationUserRepository: JpaRepository <ApplicationUser, Long> {
 
     fun findByUsername(username: String) : ApplicationUser?
+    fun findAllByCompanyIdOrderByNameAsc(companyId: Int): List<ApplicationUser>
 
 }
