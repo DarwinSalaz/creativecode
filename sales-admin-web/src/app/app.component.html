@@ -63,6 +63,25 @@
         <article class="kpi"><div class="kpi-icon ink">◎</div><p>Clientes activos</p><strong>{{ dashboardData.summary.active_customers | number }}</strong><small>Con cuentas vigentes</small></article>
       </section>
 
+      <section class="insight-strip" aria-label="Indicadores de contexto">
+        <article>
+          <span class="insight-icon ratio">%</span>
+          <div><p>Relación recaudo / ventas</p><strong>{{ number(collectionRate, 1) }}%</strong><small>Comparación dentro del periodo</small></div>
+        </article>
+        <article>
+          <span class="insight-icon ticket">$</span>
+          <div><p>Venta promedio</p><strong>{{ money(averageSale) }}</strong><small>Valor medio por venta registrada</small></div>
+        </article>
+        <article>
+          <span class="insight-icon customer">◎</span>
+          <div><p>Saldo por cliente activo</p><strong>{{ money(debtPerCustomer) }}</strong><small>Promedio de cartera pendiente</small></div>
+        </article>
+        <article class="wallet-focus" *ngIf="topDebtWallet as focusWallet">
+          <div><p>Mayor saldo pendiente</p><strong>{{ focusWallet.name }}</strong><small>{{ money(focusWallet.active_debt) }}</small></div>
+          <span class="focus-arrow">↗</span>
+        </article>
+      </section>
+
       <section class="content-grid">
         <article class="panel evolution">
           <div class="panel-head"><div><p class="eyebrow">Evolución mensual</p><h2>Ventas y recaudo</h2></div><div class="legend"><span class="sales-dot"></span>Ventas <span class="collection-dot"></span>Recaudo</div></div>
@@ -94,10 +113,17 @@
       </section>
 
       <section class="panel wallets-panel">
-        <div class="panel-head"><div><p class="eyebrow">Desempeño por cartera</p><h2>Comparativo operativo</h2></div><span>{{ dashboardData.wallets.length }} carteras</span></div>
+        <div class="panel-head wallets-head">
+          <div><p class="eyebrow">Desempeño por cartera</p><h2>Comparativo operativo</h2></div>
+          <div class="wallet-tools">
+            <label class="wallet-search"><span>⌕</span><input [(ngModel)]="walletSearch" placeholder="Buscar cartera" aria-label="Buscar cartera"></label>
+            <label class="wallet-sort">Ordenar por<select [(ngModel)]="walletSort" aria-label="Ordenar carteras"><option value="debt">Saldo pendiente</option><option value="sales">Ventas</option><option value="collections">Recaudo</option><option value="name">Nombre</option></select></label>
+          </div>
+        </div>
+        <div class="wallet-result-line"><span>{{ visibleWallets.length }} de {{ dashboardData.wallets.length }} carteras</span><span>Las barras representan el saldo pendiente relativo</span></div>
         <div class="wallet-table">
           <div class="wallet-row wallet-header"><span>Cartera</span><span>Clientes</span><span>Ventas</span><span>Recaudo</span><span>Saldo pendiente</span><span>Vencidas</span></div>
-          <div class="wallet-row" *ngFor="let wallet of dashboardData.wallets">
+          <div class="wallet-row" *ngFor="let wallet of visibleWallets">
             <span class="wallet-name"><i [style.width.%]="percent(wallet.active_debt, maxWalletDebt)"></i><strong>{{ wallet.name }}</strong></span>
             <span data-label="Clientes">{{ wallet.customers | number }}</span>
             <span data-label="Ventas">{{ compactMoney(wallet.sales_value) }}</span>
@@ -105,7 +131,7 @@
             <span data-label="Saldo">{{ compactMoney(wallet.active_debt) }}</span>
             <span data-label="Vencidas" class="overdue">{{ wallet.overdue_accounts }}</span>
           </div>
-          <p *ngIf="!dashboardData.wallets.length" class="empty">No hay carteras activas para este filtro.</p>
+          <p *ngIf="!visibleWallets.length" class="empty">No encontramos carteras con ese criterio.</p>
         </div>
       </section>
     </ng-container>

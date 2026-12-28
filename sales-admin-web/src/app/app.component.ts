@@ -20,6 +20,8 @@ export class AppComponent implements OnInit {
   data?: Dashboard;
   months = 12;
   walletId = 0;
+  walletSearch = '';
+  walletSort: 'debt' | 'sales' | 'collections' | 'name' = 'debt';
   loading = false;
   error = '';
   private allWallets: WalletMetric[] = [];
@@ -75,6 +77,31 @@ export class AppComponent implements OnInit {
   }
 
   get walletOptions(): WalletMetric[] { return this.allWallets.length ? this.allWallets : (this.data?.wallets || []); }
+  get visibleWallets(): WalletMetric[] {
+    const term = this.walletSearch.trim().toLocaleLowerCase('es');
+    const wallets = (this.data?.wallets || []).filter(wallet => !term || wallet.name.toLocaleLowerCase('es').includes(term));
+    return [...wallets].sort((left, right) => {
+      if (this.walletSort === 'name') return left.name.localeCompare(right.name, 'es');
+      if (this.walletSort === 'sales') return right.sales_value - left.sales_value;
+      if (this.walletSort === 'collections') return right.collections - left.collections;
+      return right.active_debt - left.active_debt;
+    });
+  }
+  get topDebtWallet(): WalletMetric | undefined {
+    return [...(this.data?.wallets || [])].sort((left, right) => right.active_debt - left.active_debt)[0];
+  }
+  get collectionRate(): number {
+    const sales = this.data?.summary.total_sales || 0;
+    return sales > 0 ? (this.data!.summary.total_collected / sales) * 100 : 0;
+  }
+  get averageSale(): number {
+    const summary = this.data?.summary;
+    return summary?.sales_count ? summary.total_sales / summary.sales_count : 0;
+  }
+  get debtPerCustomer(): number {
+    const summary = this.data?.summary;
+    return summary?.active_customers ? summary.active_debt / summary.active_customers : 0;
+  }
   get maxWalletDebt(): number { return Math.max(...(this.data?.wallets.map(wallet => wallet.active_debt) || [1]), 1); }
   get chartMax(): number {
     return Math.max(...(this.data?.monthly.flatMap(item => [item.sales, item.collections]) || [1]), 1);
@@ -99,5 +126,6 @@ export class AppComponent implements OnInit {
   }
   money(value: number): string { return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(value || 0); }
   compactMoney(value: number): string { return new Intl.NumberFormat('es-CO', { notation: 'compact', style: 'currency', currency: 'COP', maximumFractionDigits: 1 }).format(value || 0); }
+  number(value: number, digits = 0): string { return new Intl.NumberFormat('es-CO', { maximumFractionDigits: digits }).format(value || 0); }
   percent(value: number, max: number): number { return Math.max(2, Math.round((value / max) * 100)); }
 }
