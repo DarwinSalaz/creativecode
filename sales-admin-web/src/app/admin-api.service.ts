@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Observable, catchError, throwError } from 'rxjs';
-import { Actor, Dashboard, LoginResponse } from './models';
+import { Actor, AdminCashControl, Dashboard, LoginResponse } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class AdminApiService {
@@ -29,6 +29,11 @@ export class AdminApiService {
       starts_at: `${from}T00:00:00`,
       ends_at: `${to}T23:59:59`
     }, { headers: this.headers(token) }).pipe(catchError(this.error));
+  }
+
+  cashControls(token: string, status: string): Observable<AdminCashControl[]> {
+    return this.http.get<AdminCashControl[]>(`${this.base}/cash-controls?status=${status}`, { headers: this.headers(token) })
+      .pipe(catchError(this.error));
   }
 
   private headers(token: string) { return new HttpHeaders({ Authorization: `Bearer ${token}` }); }

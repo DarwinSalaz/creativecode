@@ -21,3 +21,9 @@ export interface Dashboard {
   wallets: WalletMetric[];
   cash: CashOverview;
 }
+export interface AdminCashControl {
+  cash_control_id: number; application_user_id: number; username: string; full_name: string; wallets: string;
+  starts_date: string; ends_date?: string; active: boolean; cash: number; revenues: number; expenses: number;
+  commission: number; down_payments: number; total_liquidated: number; services_count: number;
+  closure_value_received?: number; closure_difference?: number;
+}

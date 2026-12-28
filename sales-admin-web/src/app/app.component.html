@@ -28,7 +28,7 @@
       <button class="nav-item" [class.active]="activeView === 'dashboard'" (click)="openView('dashboard')"><span>⌁</span>Visión general</button>
       <button class="nav-item" [class.active]="activeView === 'reports'" (click)="openView('reports')"><span>▤</span>Informes</button>
       <button class="nav-item" disabled><span>⇧</span>Cargues masivos <small>PRÓXIMO</small></button>
-      <button class="nav-item" disabled><span>◎</span>Control de caja <small>PRÓXIMO</small></button>
+      <button class="nav-item" [class.active]="activeView === 'cash'" (click)="openView('cash')"><span>◎</span>Control de caja</button>
     </nav>
     <div class="sidebar-foot">
       <span class="avatar">{{ actor.name.charAt(0) }}</span>
@@ -193,6 +193,55 @@
           </section>
         </div>
       </section>
+    </ng-container>
+
+    <ng-container *ngIf="activeView === 'cash'">
+      <header class="topbar cash-topbar">
+        <div><p class="eyebrow">Supervisión operativa</p><h1>Control de caja</h1><p class="page-lead">Consulta el estado consolidado de las cajas sin intervenir cierres ni movimientos.</p></div>
+        <div class="cash-toolbar">
+          <label>Estado<select [(ngModel)]="cashStatus" (ngModelChange)="loadCashControls()"><option value="active">Abiertas</option><option value="closed">Cerradas</option><option value="all">Todas</option></select></label>
+          <button class="refresh" (click)="loadCashControls()" [disabled]="cashLoading" title="Actualizar">↻</button>
+        </div>
+      </header>
+
+      <div *ngIf="cashError" class="error-banner">{{ cashError }} <button (click)="loadCashControls()">Reintentar</button></div>
+      <div *ngIf="cashLoading && !cashControls.length" class="loading-state compact"><span></span><p>Consultando cajas…</p></div>
+
+      <ng-container *ngIf="!cashLoading || cashControls.length">
+        <section class="cash-kpis">
+          <article><p>Cajas consultadas</p><strong>{{ visibleCashControls.length }}</strong><small>{{ cashStatus === 'active' ? 'Actualmente abiertas' : cashStatus === 'closed' ? 'Últimos cierres' : 'Abiertas y cerradas' }}</small></article>
+          <article><p>Saldo consolidado</p><strong>{{ money(cashControlTotals.cash) }}</strong><small>Saldo registrado en las cajas visibles</small></article>
+          <article><p>Ingresos</p><strong>{{ money(cashControlTotals.revenues) }}</strong><small>Incluye operación acumulada</small></article>
+          <article><p>Total liquidado</p><strong>{{ money(cashControlTotals.liquidated) }}</strong><small>Liquidaciones parciales y finales</small></article>
+        </section>
+
+        <section class="panel cash-directory">
+          <div class="cash-directory-head">
+            <div><p class="eyebrow">Detalle por responsable</p><h2>{{ cashStatus === 'active' ? 'Cajas abiertas' : cashStatus === 'closed' ? 'Cajas cerradas' : 'Todas las cajas' }}</h2></div>
+            <label class="wallet-search cash-search"><span>⌕</span><input [(ngModel)]="cashSearch" placeholder="Usuario, cartera o caja" aria-label="Buscar caja"></label>
+          </div>
+          <div class="cash-cards">
+            <article class="cash-card" *ngFor="let control of visibleCashControls" [class.closed]="!control.active">
+              <div class="cash-card-head">
+                <div class="cash-person"><span>{{ control.full_name.charAt(0) || control.username.charAt(0) }}</span><div><strong>{{ control.full_name || control.username }}</strong><small>@{{ control.username }} · Caja #{{ control.cash_control_id }}</small></div></div>
+                <span class="cash-state" [class.closed]="!control.active"><i></i>{{ control.active ? 'Abierta' : 'Cerrada' }}</span>
+              </div>
+              <div class="cash-wallets" [class.warning]="!control.wallets"><span>⌁</span>{{ control.wallets || 'Sin carteras activas asignadas' }}</div>
+              <div class="cash-card-total"><p>Saldo en caja</p><strong>{{ money(control.cash) }}</strong><small>Desde {{ control.starts_date | date:'dd MMM yyyy, HH:mm' }}</small></div>
+              <dl>
+                <div><dt>Ingresos</dt><dd>{{ money(control.revenues) }}</dd></div>
+                <div><dt>Gastos</dt><dd>{{ money(control.expenses) }}</dd></div>
+                <div><dt>Comisiones</dt><dd>{{ money(control.commission) }}</dd></div>
+                <div><dt>Señas</dt><dd>{{ money(control.down_payments) }}</dd></div>
+                <div><dt>Ventas</dt><dd>{{ control.services_count | number }}</dd></div>
+                <div><dt>Liquidado</dt><dd>{{ money(control.total_liquidated) }}</dd></div>
+              </dl>
+              <div *ngIf="!control.active" class="closure-line"><span>Recibido al cierre</span><strong>{{ money(control.closure_value_received || 0) }}</strong><small [class.negative]="(control.closure_difference || 0) < 0">Diferencia: {{ money(control.closure_difference || 0) }}</small></div>
+            </article>
+          </div>
+          <p *ngIf="!visibleCashControls.length" class="empty">No se encontraron cajas para este criterio.</p>
+        </section>
+      </ng-container>
     </ng-container>
   </main>
 </div>

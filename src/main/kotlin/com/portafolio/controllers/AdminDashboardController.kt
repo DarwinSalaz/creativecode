@@ -17,7 +17,8 @@ class AdminDashboardController(
     private val applicationUserRepository: ApplicationUserRepository,
     private val access: AdminAccessService,
     private val dashboard: AdminDashboardService,
-    private val reports: AdminReportService
+    private val reports: AdminReportService,
+    private val cashControls: AdminCashControlService
 ) {
     @PostMapping("/auth/login")
     fun login(@RequestBody request: AdminLoginRequest): AdminLoginResponse {
@@ -49,6 +50,12 @@ class AdminDashboardController(
         @PathVariable type: String,
         @Valid @RequestBody request: com.portafolio.dtos.ResumeWalletRequest
     ) = access.authenticate(authorization).let { reports.generate(type, request) }
+
+    @GetMapping("/cash-controls")
+    fun cashControls(
+        @RequestHeader("Authorization") authorization: String,
+        @RequestParam(defaultValue = "active") status: String
+    ) = access.authenticate(authorization).let { cashControls.list(it.companyId, status) }
 }
 
 @ControllerAdvice(assignableTypes = [AdminDashboardController::class])

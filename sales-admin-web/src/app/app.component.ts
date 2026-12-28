@@ -3,7 +3,7 @@ import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { AdminApiService } from './admin-api.service';
-import { Actor, Dashboard, MonthlyMetric, WalletMetric } from './models';
+import { Actor, AdminCashControl, Dashboard, MonthlyMetric, WalletMetric } from './models';
 
 @Component({
   selector: 'app-root',
@@ -22,7 +22,7 @@ export class AppComponent implements OnInit {
   walletId = 0;
   walletSearch = '';
   walletSort: 'debt' | 'sales' | 'collections' | 'name' = 'debt';
-  activeView: 'dashboard' | 'reports' = 'dashboard';
+  activeView: 'dashboard' | 'reports' | 'cash' = 'dashboard';
   reportType: 'sales' | 'payments' | 'overdue' = 'sales';
   reportWalletId = 0;
   reportFrom = this.dateInput(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
@@ -30,6 +30,11 @@ export class AppComponent implements OnInit {
   reportData?: Record<string, unknown>;
   reportLoading = false;
   reportError = '';
+  cashControls: AdminCashControl[] = [];
+  cashStatus: 'active' | 'closed' | 'all' = 'active';
+  cashSearch = '';
+  cashLoading = false;
+  cashError = '';
   loading = false;
   error = '';
   private allWallets: WalletMetric[] = [];
@@ -84,9 +89,34 @@ export class AppComponent implements OnInit {
     this.data = undefined;
   }
 
-  openView(view: 'dashboard' | 'reports'): void {
+  openView(view: 'dashboard' | 'reports' | 'cash'): void {
     this.activeView = view;
     this.error = '';
+    if (view === 'cash' && !this.cashControls.length) this.loadCashControls();
+  }
+
+  loadCashControls(): void {
+    this.cashLoading = true;
+    this.cashError = '';
+    this.api.cashControls(this.token, this.cashStatus).pipe(finalize(() => this.cashLoading = false)).subscribe({
+      next: controls => this.cashControls = controls,
+      error: error => this.cashError = error.message
+    });
+  }
+
+  get visibleCashControls(): AdminCashControl[] {
+    const term = this.cashSearch.trim().toLocaleLowerCase('es');
+    return this.cashControls.filter(control => !term || [control.full_name, control.username, control.wallets, control.cash_control_id]
+      .some(value => String(value || '').toLocaleLowerCase('es').includes(term)));
+  }
+
+  get cashControlTotals(): { cash: number; revenues: number; expenses: number; liquidated: number } {
+    return this.visibleCashControls.reduce((total, control) => ({
+      cash: total.cash + Number(control.cash || 0),
+      revenues: total.revenues + Number(control.revenues || 0),
+      expenses: total.expenses + Number(control.expenses || 0),
+      liquidated: total.liquidated + Number(control.total_liquidated || 0)
+    }), { cash: 0, revenues: 0, expenses: 0, liquidated: 0 });
   }
 
   generateReport(): void {
