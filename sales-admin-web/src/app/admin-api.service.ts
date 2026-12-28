@@ -23,6 +23,14 @@ export class AdminApiService {
       .pipe(catchError(this.error));
   }
 
+  report(token: string, type: string, walletId: number, from: string, to: string): Observable<unknown> {
+    return this.http.post(`${this.base}/reports/${type}`, {
+      wallet_id: walletId,
+      starts_at: `${from}T00:00:00`,
+      ends_at: `${to}T23:59:59`
+    }, { headers: this.headers(token) }).pipe(catchError(this.error));
+  }
+
   private headers(token: string) { return new HttpHeaders({ Authorization: `Bearer ${token}` }); }
 
   private error(error: HttpErrorResponse) {

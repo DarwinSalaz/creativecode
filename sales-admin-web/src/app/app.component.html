@@ -25,8 +25,8 @@
   <aside class="sidebar">
     <div class="brand"><span class="brand-mark">P</span><span>PORTFOLIO</span></div>
     <nav>
-      <button class="nav-item active"><span>⌁</span>Visión general</button>
-      <button class="nav-item" disabled><span>▤</span>Informes <small>PRÓXIMO</small></button>
+      <button class="nav-item" [class.active]="activeView === 'dashboard'" (click)="openView('dashboard')"><span>⌁</span>Visión general</button>
+      <button class="nav-item" [class.active]="activeView === 'reports'" (click)="openView('reports')"><span>▤</span>Informes</button>
       <button class="nav-item" disabled><span>⇧</span>Cargues masivos <small>PRÓXIMO</small></button>
       <button class="nav-item" disabled><span>◎</span>Control de caja <small>PRÓXIMO</small></button>
     </nav>
@@ -38,6 +38,7 @@
   </aside>
 
   <main class="dashboard">
+    <ng-container *ngIf="activeView === 'dashboard'">
     <header class="topbar">
       <div><p class="eyebrow">Resumen ejecutivo</p><h1>Visión general</h1></div>
       <div class="filters">
@@ -132,6 +133,64 @@
             <span data-label="Vencidas" class="overdue">{{ wallet.overdue_accounts }}</span>
           </div>
           <p *ngIf="!visibleWallets.length" class="empty">No encontramos carteras con ese criterio.</p>
+        </div>
+      </section>
+    </ng-container>
+    </ng-container>
+
+    <ng-container *ngIf="activeView === 'reports'">
+      <header class="topbar reports-topbar">
+        <div><p class="eyebrow">Centro de informes</p><h1>Informes operativos</h1><p class="page-lead">Consulta información consolidada usando los mismos cálculos de la aplicación móvil.</p></div>
+      </header>
+
+      <section class="report-layout">
+        <aside class="report-catalog" aria-label="Tipos de informe">
+          <p class="catalog-label">Selecciona un informe</p>
+          <button [class.active]="reportType === 'sales'" (click)="reportType = 'sales'; reportData = undefined">
+            <span class="report-symbol coral">↗</span><div><strong>Ventas</strong><small>Servicios creados, productos y saldo</small></div>
+          </button>
+          <button [class.active]="reportType === 'payments'" (click)="reportType = 'payments'; reportData = undefined">
+            <span class="report-symbol teal">↓</span><div><strong>Pagos</strong><small>Abonos y saldo calculado a la fecha</small></div>
+          </button>
+          <button [class.active]="reportType === 'overdue'" (click)="reportType = 'overdue'; reportData = undefined">
+            <span class="report-symbol amber">!</span><div><strong>Cuentas vencidas</strong><small>Clientes pendientes y próximas fechas</small></div>
+          </button>
+        </aside>
+
+        <div class="report-workspace">
+          <section class="panel report-builder">
+            <div class="panel-head"><div><p class="eyebrow">Configurar consulta</p><h2>{{ reportTitle }}</h2></div><span class="secure-label">Acceso administrativo</span></div>
+            <div class="report-filters">
+              <label>Cartera<select [(ngModel)]="reportWalletId"><option [ngValue]="0">Seleccionar cartera</option><option *ngFor="let wallet of walletOptions" [ngValue]="wallet.wallet_id">{{ wallet.name }}</option></select></label>
+              <label>Desde<input type="date" [(ngModel)]="reportFrom"></label>
+              <label>Hasta<input type="date" [(ngModel)]="reportTo"></label>
+              <button class="generate-report" (click)="generateReport()" [disabled]="reportLoading">{{ reportLoading ? 'Consultando…' : 'Generar informe' }}</button>
+            </div>
+            <p *ngIf="reportError" class="report-error">{{ reportError }}</p>
+          </section>
+
+          <div *ngIf="reportLoading" class="report-loading"><span></span><p>Consultando la información del periodo…</p></div>
+
+          <section *ngIf="reportData && !reportLoading" class="panel report-result">
+            <div class="report-summary">
+              <div><p>Total del informe</p><strong>{{ reportTotal }}</strong><small>{{ reportRows.length | number }} registros encontrados</small></div>
+              <button (click)="downloadReport()" [disabled]="!reportRows.length"><span>↓</span> Descargar CSV</button>
+            </div>
+            <div class="report-table-wrap">
+              <table>
+                <thead><tr><th *ngFor="let column of reportColumns">{{ column.label }}</th></tr></thead>
+                <tbody>
+                  <tr *ngFor="let row of reportRows | slice:0:100"><td *ngFor="let column of reportColumns" [title]="'' + (row[column.key] || '')">{{ row[column.key] || '—' }}</td></tr>
+                </tbody>
+              </table>
+              <p *ngIf="reportRows.length > 100" class="preview-note">Vista previa de los primeros 100 registros. El archivo descargado contiene {{ reportRows.length }}.</p>
+              <p *ngIf="!reportRows.length" class="empty">No se encontraron registros para los filtros seleccionados.</p>
+            </div>
+          </section>
+
+          <section *ngIf="!reportData && !reportLoading" class="report-empty-state">
+            <span>▤</span><h2>Tu informe aparecerá aquí</h2><p>Selecciona una cartera y un periodo para consultar la información.</p>
+          </section>
         </div>
       </section>
     </ng-container>

@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.security.authentication.BadCredentialsException
 import org.springframework.web.bind.annotation.*
 import org.springframework.stereotype.Controller
+import javax.validation.Valid
 
 @RestController
 @RequestMapping("/admin/v1")
@@ -15,7 +16,8 @@ class AdminDashboardController(
     private val applicationUserService: ApplicationUserService,
     private val applicationUserRepository: ApplicationUserRepository,
     private val access: AdminAccessService,
-    private val dashboard: AdminDashboardService
+    private val dashboard: AdminDashboardService,
+    private val reports: AdminReportService
 ) {
     @PostMapping("/auth/login")
     fun login(@RequestBody request: AdminLoginRequest): AdminLoginResponse {
@@ -40,6 +42,13 @@ class AdminDashboardController(
         @RequestParam(defaultValue = "12") months: Int,
         @RequestParam(required = false, name = "wallet_id") walletId: Int?
     ) = access.authenticate(authorization).let { dashboard.dashboard(months, walletId) }
+
+    @PostMapping("/reports/{type}")
+    fun report(
+        @RequestHeader("Authorization") authorization: String,
+        @PathVariable type: String,
+        @Valid @RequestBody request: com.portafolio.dtos.ResumeWalletRequest
+    ) = access.authenticate(authorization).let { reports.generate(type, request) }
 }
 
 @ControllerAdvice(assignableTypes = [AdminDashboardController::class])

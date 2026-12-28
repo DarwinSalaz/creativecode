@@ -22,6 +22,14 @@ export class AppComponent implements OnInit {
   walletId = 0;
   walletSearch = '';
   walletSort: 'debt' | 'sales' | 'collections' | 'name' = 'debt';
+  activeView: 'dashboard' | 'reports' = 'dashboard';
+  reportType: 'sales' | 'payments' | 'overdue' = 'sales';
+  reportWalletId = 0;
+  reportFrom = this.dateInput(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  reportTo = this.dateInput(new Date());
+  reportData?: Record<string, unknown>;
+  reportLoading = false;
+  reportError = '';
   loading = false;
   error = '';
   private allWallets: WalletMetric[] = [];
@@ -76,6 +84,76 @@ export class AppComponent implements OnInit {
     this.data = undefined;
   }
 
+  openView(view: 'dashboard' | 'reports'): void {
+    this.activeView = view;
+    this.error = '';
+  }
+
+  generateReport(): void {
+    if (!this.reportWalletId) {
+      this.reportError = 'Selecciona una cartera para generar el informe.';
+      return;
+    }
+    if (!this.reportFrom || !this.reportTo || this.reportFrom > this.reportTo) {
+      this.reportError = 'El rango de fechas no es válido.';
+      return;
+    }
+    this.reportLoading = true;
+    this.reportError = '';
+    this.reportData = undefined;
+    this.api.report(this.token, this.reportType, this.reportWalletId, this.reportFrom, this.reportTo)
+      .pipe(finalize(() => this.reportLoading = false))
+      .subscribe({
+        next: response => this.reportData = response as Record<string, unknown>,
+        error: error => this.reportError = error.message
+      });
+  }
+
+  get reportRows(): Record<string, unknown>[] {
+    if (!this.reportData) return [];
+    const key = this.reportType === 'sales' ? 'services_data' : this.reportType === 'payments' ? 'payments_data' : 'expired_services';
+    return (this.reportData[key] as Record<string, unknown>[]) || [];
+  }
+
+  get reportColumns(): { key: string; label: string }[] {
+    if (this.reportType === 'sales') return [
+      { key: 'id', label: 'Cuenta' }, { key: 'created_at', label: 'Fecha' }, { key: 'client', label: 'Cliente' },
+      { key: 'products', label: 'Productos' }, { key: 'service_value', label: 'Valor' }, { key: 'debt', label: 'Saldo' },
+      { key: 'quantity_of_fees', label: 'Cuotas' }, { key: 'username', label: 'Usuario' }
+    ];
+    if (this.reportType === 'payments') return [
+      { key: 'id', label: 'Abono' }, { key: 'created_at', label: 'Fecha' }, { key: 'client', label: 'Cliente' },
+      { key: 'service_id', label: 'Cuenta' }, { key: 'value', label: 'Valor' }, { key: 'debt', label: 'Saldo a la fecha' },
+      { key: 'username', label: 'Usuario' }
+    ];
+    return [
+      { key: 'client', label: 'Cliente' }, { key: 'cellphone', label: 'Teléfono' }, { key: 'address', label: 'Dirección' },
+      { key: 'debt', label: 'Saldo' }, { key: 'pending_fees', label: 'Cuotas pendientes' },
+      { key: 'expired_fees', label: 'Cuotas vencidas' }, { key: 'next_payment_date', label: 'Próximo pago' }
+    ];
+  }
+
+  get reportTotal(): string {
+    if (!this.reportData) return '$0';
+    const key = this.reportType === 'sales' ? 'total_service_value' : 'total_value';
+    return String(this.reportData[key] || '$0');
+  }
+
+  get reportTitle(): string {
+    return this.reportType === 'sales' ? 'Ventas' : this.reportType === 'payments' ? 'Pagos' : 'Cuentas vencidas';
+  }
+
+  downloadReport(): void {
+    if (!this.reportRows.length) return;
+    const values = [this.reportColumns.map(column => column.label), ...this.reportRows.map(row => this.reportColumns.map(column => row[column.key]))];
+    const csv = values.map(row => row.map(value => this.csvCell(value)).join(',')).join('\r\n');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }));
+    link.download = `informe-${this.reportType}-${this.reportFrom}-${this.reportTo}.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
+
   get walletOptions(): WalletMetric[] { return this.allWallets.length ? this.allWallets : (this.data?.wallets || []); }
   get visibleWallets(): WalletMetric[] {
     const term = this.walletSearch.trim().toLocaleLowerCase('es');
@@ -128,4 +206,15 @@ export class AppComponent implements OnInit {
   compactMoney(value: number): string { return new Intl.NumberFormat('es-CO', { notation: 'compact', style: 'currency', currency: 'COP', maximumFractionDigits: 1 }).format(value || 0); }
   number(value: number, digits = 0): string { return new Intl.NumberFormat('es-CO', { maximumFractionDigits: digits }).format(value || 0); }
   percent(value: number, max: number): number { return Math.max(2, Math.round((value / max) * 100)); }
+
+  private dateInput(date: Date): string {
+    const offset = date.getTimezoneOffset();
+    return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 10);
+  }
+
+  private csvCell(value: unknown): string {
+    let text = value == null ? '' : String(value);
+    if (/^[=+\-@]/.test(text)) text = `'${text}`;
+    return `"${text.replace(/"/g, '""')}"`;
+  }
 }
