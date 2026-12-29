@@ -2,6 +2,7 @@ package com.portafolio.services
 
 import com.nhaarman.mockitokotlin2.mock
 import com.portafolio.repositories.WalletRepository
+import com.portafolio.repositories.RelUserWalletRepository
 import org.apache.poi.ss.usermodel.WorkbookFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -11,7 +12,8 @@ class AdminBulkUploadServiceTest {
     private val service = AdminBulkUploadService(
         mock<BulkUploadValidationService>(),
         mock<BulkUploadService>(),
-        mock<WalletRepository>()
+        mock<WalletRepository>(),
+        mock<RelUserWalletRepository>()
     )
 
     @Test

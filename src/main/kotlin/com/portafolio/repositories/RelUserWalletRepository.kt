@@ -13,6 +13,8 @@ interface RelUserWalletRepository : JpaRepository<RelUserWallet, RelUserWalletPr
     @Query("SELECT r FROM RelUserWallet r WHERE r.applicationUserId = ?1")
     fun findAllWalletsByUser(applicationUserId : Long) : List<RelUserWallet>?
 
+    fun existsByWalletIdAndApplicationUserId(walletId: Int, applicationUserId: Long): Boolean
+
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM RelUserWallet r WHERE r.applicationUserId = ?1")
     fun deleteAllWalletsByUser(applicationUserId: Long): Int

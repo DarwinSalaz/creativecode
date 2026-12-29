@@ -7,6 +7,7 @@ import com.portafolio.entities.Company
 import com.portafolio.entities.Wallet
 import com.portafolio.entities.ApplicationUser
 import com.portafolio.repositories.ApplicationUserRepository
+import com.portafolio.repositories.RelUserWalletRepository
 import com.portafolio.repositories.ServiceRepository
 import com.portafolio.repositories.WalletRepository
 import org.junit.Assert.assertEquals
@@ -22,7 +23,9 @@ class AdminReportServiceTest {
     private val mapper = mock(ServiceMapper::class.java)
     private val walletRepository = mock(WalletRepository::class.java)
     private val applicationUserRepository = mock(ApplicationUserRepository::class.java)
-    private val service = AdminReportService(repository, mapper, walletRepository, applicationUserRepository)
+    private val relUserWalletRepository = mock(RelUserWalletRepository::class.java)
+    private val service = AdminReportService(repository, mapper, walletRepository, applicationUserRepository, relUserWalletRepository)
+    private val administrator = administrator()
     private val request = ResumeWalletRequest(
         walletId = 32,
         startsAt = LocalDateTime.of(2026, 12, 1, 15, 20),
@@ -32,6 +35,7 @@ class AdminReportServiceTest {
     @Test
     fun `generates payment report with normalized day range`() {
         `when`(walletRepository.findById(32)).thenReturn(Optional.of(wallet(32, 7)))
+        `when`(relUserWalletRepository.existsByWalletIdAndApplicationUserId(32, administrator.applicationUserId)).thenReturn(true)
         val rows = emptyList<com.portafolio.models.PaymentReportInterface>()
         val response = PaymentReportResponse("$0", "$0", emptyList())
         `when`(repository.reportPayments(
@@ -42,27 +46,36 @@ class AdminReportServiceTest {
         )).thenReturn(rows)
         `when`(mapper.mapPaymentReport(rows)).thenReturn(response)
 
-        assertEquals(response, service.generate("payments", request, 7))
+        assertEquals(response, service.generate("payments", request, administrator))
         verify(mapper).mapPaymentReport(rows)
     }
 
     @Test(expected = AdminApiException::class)
     fun `rejects unsupported report type`() {
         `when`(walletRepository.findById(32)).thenReturn(Optional.of(wallet(32, 7)))
-        service.generate("unknown", request, 7)
+        `when`(relUserWalletRepository.existsByWalletIdAndApplicationUserId(32, administrator.applicationUserId)).thenReturn(true)
+        service.generate("unknown", request, administrator)
     }
 
     @Test(expected = AdminApiException::class)
     fun `rejects report for wallet outside administrator company`() {
         `when`(walletRepository.findById(32)).thenReturn(Optional.of(wallet(32, 8)))
-        service.generate("sales", request, 7)
+        service.generate("sales", request, administrator)
     }
 
     @Test(expected = AdminApiException::class)
     fun `rejects report for user outside administrator company`() {
         `when`(walletRepository.findById(32)).thenReturn(Optional.of(wallet(32, 7)))
+        `when`(relUserWalletRepository.existsByWalletIdAndApplicationUserId(32, administrator.applicationUserId)).thenReturn(true)
         `when`(applicationUserRepository.findById(90)).thenReturn(Optional.of(user(90, 8)))
-        service.generate("sales", request.copy(applicationUserId = 90), 7)
+        service.generate("sales", request.copy(applicationUserId = 90), administrator)
+    }
+
+    @Test(expected = AdminApiException::class)
+    fun `rejects report for wallet not assigned to administrator`() {
+        `when`(walletRepository.findById(32)).thenReturn(Optional.of(wallet(32, 7)))
+        `when`(relUserWalletRepository.existsByWalletIdAndApplicationUserId(32, administrator.applicationUserId)).thenReturn(false)
+        service.generate("sales", request, administrator)
     }
 
     private fun wallet(id: Int, companyId: Int) = Wallet(
@@ -72,5 +85,10 @@ class AdminReportServiceTest {
     private fun user(id: Long, companyId: Int) = ApplicationUser(
         applicationUserId = id, companyId = companyId, username = "seller$id", name = "Seller",
         password = "", userProfileId = 3, active = true
+    )
+
+    private fun administrator() = ApplicationUser(
+        applicationUserId = 7, companyId = 7, username = "admin", name = "Admin",
+        password = "", userProfileId = 1, active = true
     )
 }

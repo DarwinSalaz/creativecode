@@ -5,6 +5,7 @@ import com.portafolio.dtos.BulkUploadRequest
 import com.portafolio.dtos.BulkUploadValidationResponse
 import com.portafolio.entities.ApplicationUser
 import com.portafolio.repositories.WalletRepository
+import com.portafolio.repositories.RelUserWalletRepository
 import org.apache.poi.xssf.usermodel.XSSFWorkbook
 import org.springframework.stereotype.Service
 import org.springframework.web.multipart.MultipartFile
@@ -32,7 +33,8 @@ private data class PendingBulkUpload(
 class AdminBulkUploadService(
     private val validationService: BulkUploadValidationService,
     private val bulkUploadService: BulkUploadService,
-    private val walletRepository: WalletRepository
+    private val walletRepository: WalletRepository,
+    private val relUserWalletRepository: RelUserWalletRepository
 ) {
     private val excelReader = ExcelStreamingReader()
     private val pending = ConcurrentHashMap<String, PendingBulkUpload>()
@@ -41,7 +43,7 @@ class AdminBulkUploadService(
     fun validate(file: MultipartFile, walletId: Int, actor: ApplicationUser): AdminBulkUploadValidation {
         if (file.isEmpty) throw AdminApiException(400, "Selecciona un archivo Excel con información")
         if (file.size > 10 * 1024 * 1024) throw AdminApiException(400, "El archivo supera el límite de 10 MB")
-        assertWalletAccess(walletId, actor.companyId)
+        assertWalletAccess(walletId, actor)
         removeExpired()
 
         val request = BulkUploadRequest(walletId, parse(file))
@@ -62,7 +64,7 @@ class AdminBulkUploadService(
         if (upload.actorId != actor.applicationUserId || upload.companyId != actor.companyId) {
             throw AdminApiException(403, "Este cargue fue validado por otro usuario")
         }
-        assertWalletAccess(upload.request.walletId, actor.companyId)
+        assertWalletAccess(upload.request.walletId, actor)
         val validation = validationService.validateBulkUpload(upload.request)
         if (!validation.isValid) throw AdminApiException(400, "Los datos dejaron de ser válidos. Vuelve a validar el archivo")
         return bulkUploadService.processBulkUpload(upload.request, authorization, actor.companyId)
@@ -117,10 +119,11 @@ class AdminBulkUploadService(
         }
     }
 
-    private fun assertWalletAccess(walletId: Int, companyId: Int) {
+    private fun assertWalletAccess(walletId: Int, actor: ApplicationUser) {
         val wallet = walletRepository.findById(walletId).orElseThrow { AdminApiException(404, "La cartera no existe") }
-        if (wallet.company.companyId != companyId || !wallet.active) {
-            throw AdminApiException(403, "La cartera no pertenece a tu empresa o está inactiva")
+        if (wallet.company.companyId != actor.companyId || !wallet.active ||
+            !relUserWalletRepository.existsByWalletIdAndApplicationUserId(walletId, actor.applicationUserId)) {
+            throw AdminApiException(403, "La cartera no está asociada a tu usuario o está inactiva")
         }
     }
 

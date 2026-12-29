@@ -2,6 +2,8 @@ package com.portafolio.services
 
 import com.portafolio.dtos.ResumeWalletRequest
 import com.portafolio.mappers.ServiceMapper
+import com.portafolio.entities.ApplicationUser
+import com.portafolio.repositories.RelUserWalletRepository
 import com.portafolio.repositories.ServiceRepository
 import com.portafolio.repositories.WalletRepository
 import com.portafolio.repositories.ApplicationUserRepository
@@ -13,17 +15,19 @@ class AdminReportService(
     private val repository: ServiceRepository,
     private val mapper: ServiceMapper,
     private val walletRepository: WalletRepository,
-    private val applicationUserRepository: ApplicationUserRepository
+    private val applicationUserRepository: ApplicationUserRepository,
+    private val relUserWalletRepository: RelUserWalletRepository
 ) {
-    fun generate(type: String, request: ResumeWalletRequest, companyId: Int): Any {
+    fun generate(type: String, request: ResumeWalletRequest, actor: ApplicationUser): Any {
         val wallet = walletRepository.findById(request.walletId).orElse(null)
-        if (wallet == null || !wallet.active || wallet.company.companyId != companyId) {
-            throw AdminApiException(404, "No se encontró la cartera solicitada")
+        if (wallet == null || !wallet.active || wallet.company.companyId != actor.companyId ||
+            !relUserWalletRepository.existsByWalletIdAndApplicationUserId(request.walletId, actor.applicationUserId)) {
+            throw AdminApiException(404, "La cartera no existe o no está asociada a tu usuario")
         }
         val requestedUserId = request.applicationUserId ?: 0L
         if (requestedUserId != 0L) {
             val user = applicationUserRepository.findById(requestedUserId).orElse(null)
-            if (user == null || user.companyId != companyId) throw AdminApiException(404, "No se encontró el usuario solicitado")
+            if (user == null || user.companyId != actor.companyId) throw AdminApiException(404, "No se encontró el usuario solicitado")
         }
         val start = request.startsAt.truncatedTo(ChronoUnit.DAYS)
         val end = request.endsAt.withHour(23).withMinute(59).withSecond(59)

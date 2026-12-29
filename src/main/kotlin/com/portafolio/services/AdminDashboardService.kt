@@ -14,17 +14,18 @@ import java.time.ZoneId
 class AdminDashboardService(private val jdbc: JdbcTemplate) {
     private val zone = ZoneId.of("America/Bogota")
 
-    fun dashboard(requestedMonths: Int, walletId: Int?, companyId: Int? = null): AdminDashboardResponse {
-        if (walletId != null && companyId != null) assertWalletInCompany(walletId, companyId)
+    fun dashboard(requestedMonths: Int, walletId: Int?, companyId: Int, applicationUserId: Long): AdminDashboardResponse {
+        if (walletId != null) assertWalletAccess(walletId, companyId, applicationUserId)
         val months = requestedMonths.coerceIn(3, 24)
         val currentMonth = YearMonth.now(zone)
         val firstMonth = currentMonth.minusMonths((months - 1).toLong())
         val from = firstMonth.atDay(1).atStartOfDay()
         val until = currentMonth.plusMonths(1).atDay(1).atStartOfDay()
         val walletFilter = (if (walletId == null) "" else " AND wallet_id = ?") +
-            (if (companyId == null) "" else " AND wallet_id IN (SELECT wallet_id FROM wallets WHERE company_id = ?)")
+            " AND wallet_id IN (SELECT wallet_id FROM rel_user_wallets WHERE application_user_id = ?)" +
+            " AND wallet_id IN (SELECT wallet_id FROM wallets WHERE company_id = ? AND active=TRUE)"
         val walletArgs = (if (walletId == null) emptyList() else listOf<Any>(walletId)) +
-            (if (companyId == null) emptyList() else listOf<Any>(companyId))
+            listOf<Any>(applicationUserId, companyId)
 
         val sales = aggregate(
             """SELECT COALESCE(SUM(total_value),0) total, COUNT(*) quantity
@@ -36,7 +37,9 @@ class AdminDashboardService(private val jdbc: JdbcTemplate) {
             """SELECT COALESCE(SUM(p.value),0) total, COUNT(*) quantity
                  FROM payments p JOIN services s ON s.service_id=p.service_id
                 WHERE p.created_at >= ? AND p.created_at < ? AND p.status='created'
-                  AND s.deleted_at IS NULL${if (walletId == null) "" else " AND s.wallet_id = ?"}${if (companyId == null) "" else " AND s.wallet_id IN (SELECT wallet_id FROM wallets WHERE company_id = ?)"}""",
+                  AND s.deleted_at IS NULL${if (walletId == null) "" else " AND s.wallet_id = ?"}
+                  AND s.wallet_id IN (SELECT wallet_id FROM rel_user_wallets WHERE application_user_id = ?)
+                  AND s.wallet_id IN (SELECT wallet_id FROM wallets WHERE company_id = ? AND active=TRUE)""",
             (listOf<Any>(Timestamp.valueOf(from), Timestamp.valueOf(until)) + walletArgs).toTypedArray()
         )
         val downPayments = scalar(
@@ -65,15 +68,15 @@ class AdminDashboardService(private val jdbc: JdbcTemplate) {
                 activeCustomers = long(current["active_customers"]),
                 overdueAccounts = long(current["overdue_accounts"])
             ),
-            monthly = monthly(firstMonth, currentMonth, from, until, walletId, companyId),
-            wallets = walletMetrics(from, until, walletId, companyId),
-            cash = cashOverview(walletId, companyId)
+            monthly = monthly(firstMonth, currentMonth, from, until, walletId, companyId, applicationUserId),
+            wallets = walletMetrics(from, until, walletId, companyId, applicationUserId),
+            cash = cashOverview(walletId, applicationUserId)
         )
     }
 
-    fun walletOverview(requestedMonths: Int, walletId: Int, companyId: Int): AdminWalletOverviewResponse {
-        assertWalletInCompany(walletId, companyId)
-        val overview = dashboard(requestedMonths, walletId, companyId)
+    fun walletOverview(requestedMonths: Int, walletId: Int, companyId: Int, applicationUserId: Long): AdminWalletOverviewResponse {
+        assertWalletAccess(walletId, companyId, applicationUserId)
+        val overview = dashboard(requestedMonths, walletId, companyId, applicationUserId)
         val customers = jdbc.queryForList(
             """SELECT c.customer_id, c.name, c.last_name, c.identification_number,
                       COUNT(s.service_id) accounts, COALESCE(SUM(s.debt),0) debt,
@@ -101,19 +104,23 @@ class AdminDashboardService(private val jdbc: JdbcTemplate) {
         return AdminWalletOverviewResponse(overview, customers, recentSales)
     }
 
-    private fun assertWalletInCompany(walletId: Int, companyId: Int) {
+    private fun assertWalletAccess(walletId: Int, companyId: Int, applicationUserId: Long) {
         val count = jdbc.queryForObject(
-            "SELECT COUNT(*) FROM wallets WHERE wallet_id=? AND company_id=? AND active=TRUE",
-            Int::class.java, walletId, companyId
+            """SELECT COUNT(*) FROM wallets w
+                WHERE w.wallet_id=? AND w.company_id=? AND w.active=TRUE
+                  AND EXISTS (SELECT 1 FROM rel_user_wallets ruw
+                               WHERE ruw.wallet_id=w.wallet_id AND ruw.application_user_id=?)""",
+            Int::class.java, walletId, companyId, applicationUserId
         ) ?: 0
-        if (count == 0) throw AdminApiException(404, "No se encontró la cartera solicitada")
+        if (count == 0) throw AdminApiException(404, "La cartera no existe o no está asociada a tu usuario")
     }
 
-    private fun monthly(first: YearMonth, last: YearMonth, from: LocalDateTime, until: LocalDateTime, walletId: Int?, companyId: Int?): List<AdminMonthlyMetricDto> {
+    private fun monthly(first: YearMonth, last: YearMonth, from: LocalDateTime, until: LocalDateTime, walletId: Int?, companyId: Int, applicationUserId: Long): List<AdminMonthlyMetricDto> {
         val filter = (if (walletId == null) "" else " AND wallet_id = ?") +
-            (if (companyId == null) "" else " AND wallet_id IN (SELECT wallet_id FROM wallets WHERE company_id = ?)")
+            " AND wallet_id IN (SELECT wallet_id FROM rel_user_wallets WHERE application_user_id = ?)" +
+            " AND wallet_id IN (SELECT wallet_id FROM wallets WHERE company_id = ? AND active=TRUE)"
         val scopeArgs = (if (walletId == null) emptyList() else listOf<Any>(walletId)) +
-            (if (companyId == null) emptyList() else listOf<Any>(companyId))
+            listOf<Any>(applicationUserId, companyId)
         val args = (listOf<Any>(Timestamp.valueOf(from), Timestamp.valueOf(until)) + scopeArgs).toTypedArray()
         val sales = jdbc.queryForList(
             """SELECT TO_CHAR(DATE_TRUNC('month',created_at),'YYYY-MM') AS month_key,
@@ -122,7 +129,8 @@ class AdminDashboardService(private val jdbc: JdbcTemplate) {
                 GROUP BY DATE_TRUNC('month',created_at)""", *args
         ).associateBy { it["month_key"].toString() }
         val paymentFilter = (if (walletId == null) "" else " AND s.wallet_id = ?") +
-            (if (companyId == null) "" else " AND s.wallet_id IN (SELECT wallet_id FROM wallets WHERE company_id = ?)")
+            " AND s.wallet_id IN (SELECT wallet_id FROM rel_user_wallets WHERE application_user_id = ?)" +
+            " AND s.wallet_id IN (SELECT wallet_id FROM wallets WHERE company_id = ? AND active=TRUE)"
         val payments = jdbc.queryForList(
             """SELECT TO_CHAR(DATE_TRUNC('month',p.created_at),'YYYY-MM') AS month_key,
                       COALESCE(SUM(p.value),0) total, COUNT(*) quantity
@@ -154,8 +162,9 @@ class AdminDashboardService(private val jdbc: JdbcTemplate) {
         return result
     }
 
-    private fun walletMetrics(from: LocalDateTime, until: LocalDateTime, walletId: Int?, companyId: Int?): List<AdminWalletMetricDto> {
-        val filter = (if (walletId == null) "" else " AND w.wallet_id = ?") + (if (companyId == null) "" else " AND w.company_id = ?")
+    private fun walletMetrics(from: LocalDateTime, until: LocalDateTime, walletId: Int?, companyId: Int, applicationUserId: Long): List<AdminWalletMetricDto> {
+        val filter = (if (walletId == null) "" else " AND w.wallet_id = ?") +
+            " AND w.wallet_id IN (SELECT wallet_id FROM rel_user_wallets WHERE application_user_id = ?) AND w.company_id = ? AND w.active=TRUE"
         val args = mutableListOf<Any>(
             Timestamp.valueOf(from), Timestamp.valueOf(until),
             Timestamp.valueOf(from), Timestamp.valueOf(until),
@@ -163,7 +172,8 @@ class AdminDashboardService(private val jdbc: JdbcTemplate) {
             Timestamp.valueOf(from), Timestamp.valueOf(until)
         )
         if (walletId != null) args.add(walletId)
-        if (companyId != null) args.add(companyId)
+        args.add(applicationUserId)
+        args.add(companyId)
         return jdbc.queryForList(
             """SELECT w.wallet_id,w.name,
                       COALESCE((SELECT COUNT(*) FROM customers c WHERE c.wallet_id=w.wallet_id AND c.active=TRUE),0) customers,
@@ -193,17 +203,10 @@ class AdminDashboardService(private val jdbc: JdbcTemplate) {
         }
     }
 
-    private fun cashOverview(walletId: Int?, companyId: Int?): AdminCashOverviewDto {
-        val row = if (walletId == null) {
-            jdbc.queryForMap(
-                """SELECT COUNT(*) controls, COALESCE(SUM(cash),0) cash,
-                          COALESCE(SUM(revenues),0) revenues, COALESCE(SUM(commission),0) commissions,
-                          COALESCE(SUM(down_payments),0) down_payments, COALESCE(SUM(expenses),0) expenses
-                     FROM cash_control cc JOIN application_users au ON au.application_user_id=cc.application_user_id
-                    WHERE cc.active=TRUE AND au.company_id=?""", companyId ?: 0
-            )
-        } else {
-            jdbc.queryForMap(
+    private fun cashOverview(walletId: Int?, applicationUserId: Long): AdminCashOverviewDto {
+        val walletFilter = if (walletId == null) "cm.wallet_id IN (SELECT ruw.wallet_id FROM rel_user_wallets ruw JOIN wallets w ON w.wallet_id=ruw.wallet_id WHERE ruw.application_user_id=? AND w.active=TRUE)" else "cm.wallet_id=? AND cm.wallet_id IN (SELECT ruw.wallet_id FROM rel_user_wallets ruw JOIN wallets w ON w.wallet_id=ruw.wallet_id WHERE ruw.application_user_id=? AND w.active=TRUE)"
+        val args = if (walletId == null) arrayOf<Any>(applicationUserId) else arrayOf<Any>(walletId, applicationUserId)
+        val row = jdbc.queryForMap(
                 """SELECT COUNT(DISTINCT cc.cash_control_id) controls,
                           COALESCE(SUM(CASE WHEN cm.movement_type='IN' THEN cm.value ELSE -cm.value END),0) cash,
                           COALESCE(SUM(CASE WHEN cm.movement_type='IN' THEN cm.value+COALESCE(cm.commission,0)+COALESCE(cm.down_payments,0)
@@ -216,9 +219,8 @@ class AdminDashboardService(private val jdbc: JdbcTemplate) {
                           COALESCE(SUM(CASE WHEN cm.movement_type='OUT' AND cm.cash_movement_type NOT IN
                                             ('cancel_payment','delete_service','partial_liquidation','final_liquidation') THEN cm.value ELSE 0 END),0) expenses
                      FROM cash_control cc JOIN cash_movements cm ON cm.cash_control_id=cc.cash_control_id
-                    WHERE cc.active=TRUE AND cm.wallet_id=?""", walletId
+                    WHERE cc.active=TRUE AND $walletFilter""", *args
             )
-        }
         return AdminCashOverviewDto(long(row["controls"]), decimal(row["cash"]), decimal(row["revenues"]), decimal(row["commissions"]), decimal(row["down_payments"]), decimal(row["expenses"]))
     }
 

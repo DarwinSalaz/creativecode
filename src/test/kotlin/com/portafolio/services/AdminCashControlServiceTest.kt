@@ -9,6 +9,6 @@ class AdminCashControlServiceTest {
 
     @Test(expected = AdminApiException::class)
     fun `rejects unsupported cash control status`() {
-        service.list(1, "pending")
+        service.list(1, "pending", 1)
     }
 }

@@ -46,14 +46,18 @@ class AdminDashboardController(
         @RequestHeader("Authorization") authorization: String,
         @RequestParam(defaultValue = "12") months: Int,
         @RequestParam(required = false, name = "wallet_id") walletId: Int?
-    ) = access.authenticate(authorization).let { dashboard.dashboard(months, walletId, it.companyId) }
+    ) = access.authenticate(authorization).let {
+        dashboard.dashboard(months, walletId, it.companyId, it.applicationUserId)
+    }
 
     @GetMapping("/wallets/{walletId}/overview")
     fun walletOverview(
         @RequestHeader("Authorization") authorization: String,
         @PathVariable walletId: Int,
         @RequestParam(defaultValue = "12") months: Int
-    ) = access.authenticate(authorization).let { dashboard.walletOverview(months, walletId, it.companyId) }
+    ) = access.authenticate(authorization).let {
+        dashboard.walletOverview(months, walletId, it.companyId, it.applicationUserId)
+    }
 
     @GetMapping("/users")
     fun users(@RequestHeader("Authorization") authorization: String) =
@@ -68,13 +72,15 @@ class AdminDashboardController(
         @RequestHeader("Authorization") authorization: String,
         @PathVariable type: String,
         @Valid @RequestBody request: com.portafolio.dtos.ResumeWalletRequest
-    ) = access.authenticate(authorization).let { reports.generate(type, request, it.companyId) }
+    ) = access.authenticate(authorization).let { reports.generate(type, request, it) }
 
     @GetMapping("/cash-controls")
     fun cashControls(
         @RequestHeader("Authorization") authorization: String,
         @RequestParam(defaultValue = "active") status: String
-    ) = access.authenticate(authorization).let { cashControls.list(it.companyId, status) }
+    ) = access.authenticate(authorization).let {
+        cashControls.list(it.companyId, status, it.applicationUserId)
+    }
 
     @GetMapping("/bulk-uploads/template")
     fun bulkUploadTemplate(@RequestHeader("Authorization") authorization: String): ResponseEntity<ByteArray> {
