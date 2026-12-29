@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { AdminApiService } from './admin-api.service';
@@ -52,13 +52,14 @@ export class AppComponent implements OnInit {
   loading = false;
   error = '';
   private allWallets: WalletMetric[] = [];
+  private walletDetailRequest = 0;
 
-  constructor(private readonly api: AdminApiService) {}
+  constructor(private readonly api: AdminApiService, private readonly changeDetector: ChangeDetectorRef) {}
 
   ngOnInit(): void {
     if (!this.token) return;
     this.api.me(this.token).subscribe({
-      next: actor => { this.actor = actor; this.loadDashboard(); },
+      next: actor => { this.actor = actor; this.changeDetector.markForCheck(); this.loadDashboard(); },
       error: () => this.logout()
     });
   }
@@ -67,31 +68,41 @@ export class AppComponent implements OnInit {
     if (!this.username.trim() || !this.password) return;
     this.loading = true;
     this.error = '';
-    this.api.login(this.username.trim(), this.password).pipe(finalize(() => this.loading = false)).subscribe({
+    this.api.login(this.username.trim(), this.password).pipe(finalize(() => {
+      this.loading = false;
+      this.changeDetector.markForCheck();
+    })).subscribe({
       next: response => {
         this.token = response.token;
         this.actor = response.actor;
         sessionStorage.setItem('portfolio_admin_token', this.token);
         this.password = '';
+        this.changeDetector.markForCheck();
         this.loadDashboard();
       },
-      error: error => this.error = error.message
+      error: error => { this.error = error.message; this.changeDetector.markForCheck(); }
     });
   }
 
   loadDashboard(): void {
     this.loading = true;
     this.error = '';
+    this.changeDetector.markForCheck();
     this.api.dashboard(this.token, this.months, this.walletId || undefined)
-      .pipe(finalize(() => this.loading = false))
+      .pipe(finalize(() => {
+        this.loading = false;
+        this.changeDetector.markForCheck();
+      }))
       .subscribe({
         next: data => {
           this.data = data;
           if (!this.walletId) this.allWallets = data.wallets;
+          this.changeDetector.markForCheck();
         },
         error: error => {
           this.error = error.message;
           if (error.message.includes('sesión')) this.logout();
+          this.changeDetector.markForCheck();
         }
       });
   }
@@ -101,6 +112,7 @@ export class AppComponent implements OnInit {
     this.token = '';
     this.actor = undefined;
     this.data = undefined;
+    this.changeDetector.markForCheck();
   }
 
   openView(view: 'dashboard' | 'reports' | 'uploads' | 'cash'): void {
@@ -113,23 +125,45 @@ export class AppComponent implements OnInit {
   loadAdminUsers(): void {
     this.usersLoading = true;
     this.usersError = '';
-    this.api.users(this.token).pipe(finalize(() => this.usersLoading = false)).subscribe({
-      next: users => this.adminUsers = users,
-      error: error => this.usersError = error.message
+    this.api.users(this.token).pipe(finalize(() => {
+      this.usersLoading = false;
+      this.changeDetector.markForCheck();
+    })).subscribe({
+      next: users => { this.adminUsers = users; this.changeDetector.markForCheck(); },
+      error: error => { this.usersError = error.message; this.changeDetector.markForCheck(); }
     });
   }
 
   openWallet(wallet: WalletMetric): void {
+    const requestId = ++this.walletDetailRequest;
     this.selectedWallet = undefined;
     this.walletDetailError = '';
     this.walletDetailLoading = true;
-    this.api.walletOverview(this.token, wallet.wallet_id, this.months).pipe(finalize(() => this.walletDetailLoading = false)).subscribe({
-      next: overview => this.selectedWallet = overview,
-      error: error => this.walletDetailError = error.message
+    this.changeDetector.markForCheck();
+    this.api.walletOverview(this.token, wallet.wallet_id, this.months).pipe(finalize(() => {
+      if (requestId !== this.walletDetailRequest) return;
+      this.walletDetailLoading = false;
+      this.changeDetector.markForCheck();
+    })).subscribe({
+      next: overview => {
+        if (requestId !== this.walletDetailRequest) return;
+        this.selectedWallet = overview;
+        this.changeDetector.markForCheck();
+      },
+      error: error => {
+        if (requestId !== this.walletDetailRequest) return;
+        this.walletDetailError = error.message;
+        this.changeDetector.markForCheck();
+      }
     });
   }
 
-  closeWallet(): void { this.selectedWallet = undefined; this.walletDetailError = ''; }
+  closeWallet(): void {
+    this.walletDetailRequest++;
+    this.selectedWallet = undefined;
+    this.walletDetailError = '';
+    this.changeDetector.markForCheck();
+  }
 
   chooseUploadFile(event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -153,8 +187,14 @@ export class AppComponent implements OnInit {
     this.uploadError = '';
     this.uploadResult = undefined;
     this.api.validateBulkUpload(this.token, this.uploadWalletId, this.uploadFile)
-      .pipe(finalize(() => this.uploadLoading = false))
-      .subscribe({ next: response => this.uploadValidation = response, error: error => this.uploadError = error.message });
+      .pipe(finalize(() => {
+        this.uploadLoading = false;
+        this.changeDetector.markForCheck();
+      }))
+      .subscribe({
+        next: response => { this.uploadValidation = response; this.changeDetector.markForCheck(); },
+        error: error => { this.uploadError = error.message; this.changeDetector.markForCheck(); }
+      });
   }
 
   processUpload(): void {
@@ -162,9 +202,17 @@ export class AppComponent implements OnInit {
     if (!validationToken || !this.uploadConfirmed) return;
     this.uploadLoading = true;
     this.uploadError = '';
-    this.api.processBulkUpload(this.token, validationToken).pipe(finalize(() => this.uploadLoading = false)).subscribe({
-      next: result => { this.uploadResult = result; this.uploadValidation = undefined; this.uploadConfirmed = false; },
-      error: error => this.uploadError = error.message
+    this.api.processBulkUpload(this.token, validationToken).pipe(finalize(() => {
+      this.uploadLoading = false;
+      this.changeDetector.markForCheck();
+    })).subscribe({
+      next: result => {
+        this.uploadResult = result;
+        this.uploadValidation = undefined;
+        this.uploadConfirmed = false;
+        this.changeDetector.markForCheck();
+      },
+      error: error => { this.uploadError = error.message; this.changeDetector.markForCheck(); }
     });
   }
 
@@ -177,8 +225,9 @@ export class AppComponent implements OnInit {
         link.download = 'plantilla-cargue-masivo.xlsx';
         link.click();
         URL.revokeObjectURL(link.href);
+        this.changeDetector.markForCheck();
       },
-      error: error => this.uploadError = error.message
+      error: error => { this.uploadError = error.message; this.changeDetector.markForCheck(); }
     });
   }
 
@@ -192,9 +241,12 @@ export class AppComponent implements OnInit {
   loadCashControls(): void {
     this.cashLoading = true;
     this.cashError = '';
-    this.api.cashControls(this.token, this.cashStatus).pipe(finalize(() => this.cashLoading = false)).subscribe({
-      next: controls => this.cashControls = controls,
-      error: error => this.cashError = error.message
+    this.api.cashControls(this.token, this.cashStatus).pipe(finalize(() => {
+      this.cashLoading = false;
+      this.changeDetector.markForCheck();
+    })).subscribe({
+      next: controls => { this.cashControls = controls; this.changeDetector.markForCheck(); },
+      error: error => { this.cashError = error.message; this.changeDetector.markForCheck(); }
     });
   }
 
@@ -226,10 +278,13 @@ export class AppComponent implements OnInit {
     this.reportError = '';
     this.reportData = undefined;
     this.api.report(this.token, this.reportType, this.reportWalletId, this.reportFrom, this.reportTo, this.reportUserId)
-      .pipe(finalize(() => this.reportLoading = false))
+      .pipe(finalize(() => {
+        this.reportLoading = false;
+        this.changeDetector.markForCheck();
+      }))
       .subscribe({
-        next: response => this.reportData = response as Record<string, unknown>,
-        error: error => this.reportError = error.message
+        next: response => { this.reportData = response as Record<string, unknown>; this.changeDetector.markForCheck(); },
+        error: error => { this.reportError = error.message; this.changeDetector.markForCheck(); }
       });
   }
 
